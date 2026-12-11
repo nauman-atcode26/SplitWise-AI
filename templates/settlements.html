@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+
+{% block title %}Settlements — SplitWise AI{% endblock %}
+{% block page_title %}Smart Settlements{% endblock %}
+{% block page_subtitle %}Settle outstanding group balances and track repayment confirmations{% endblock %}
+{% block topbar_search %}{% endblock %}
+
+{% block content %}
+<!-- Balance Overview Strip -->
+<section class="kpi-grid" aria-label="Settlement Summary">
+    <article class="kpi-card kpi-card-highlight">
+        <div class="kpi-header">
+            <span class="kpi-label">Net Balance</span>
+        </div>
+        <div class="kpi-value {% if summary.net_cents > 0 %}text-positive{% elif summary.net_cents < 0 %}text-negative{% endif %}">
+            {{ summary.net_balance }}
+        </div>
+        <p class="kpi-foot">Combined across all groups</p>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-header">
+            <span class="kpi-label">You Are Owed</span>
+        </div>
+        <div class="kpi-value text-positive">{{ summary.you_are_owed }}</div>
+        <p class="kpi-foot">Pending incoming repayments</p>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-header">
+            <span class="kpi-label">You Owe</span>
+        </div>
+        <div class="kpi-value text-negative">{{ summary.you_owe }}</div>
+        <p class="kpi-foot">Pending outgoing payments</p>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-header">
+            <span class="kpi-label">Transfers Needed</span>
+        </div>
+        <div class="kpi-value">{{ transfers|length }}</div>
+        <p class="kpi-foot">Simplified settlements remaining</p>
+    </article>
+</section>
+
+<!-- Quick Group Settlement Launcher (Always Visible) -->
+<section class="card">
+    <div class="filter-bar">
+        <div>
+            <h2 class="card-title">Settle Up in a Group</h2>
+            <p class="card-subtitle">Jump directly to any group's Record Settlement form and payment history</p>
+        </div>
+
+        {% if groups %}
+        <div class="filter-controls">
+            <label for="quick-settle-group-select" class="sr-only">Select group to settle</label>
+            <select id="quick-settle-group-select" class="form-input filter-select">
+                {% for grp in groups %}
+                    <option value="{{ url_for('group_detail', group_id=grp.id) }}#record-settlement-card">
+                        {{ grp.name }} ({{ grp.balance }})
+                    </option>
+                {% endfor %}
+            </select>
+            <button type="button" id="quick-settle-group-btn" class="btn btn-primary">
+                Open Settle Up Form
+            </button>
+        </div>
+        {% else %}
+        <a href="{{ url_for('groups') }}" class="btn btn-primary">Create a Group First</a>
+        {% endif %}
+    </div>
+</section>
+
+<section class="group-detail-grid">
+    <!-- Pending Who Owes Whom -->
+    <article class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Pending Balances to Settle</h2>
+                <p class="card-subtitle">Click Settle Up on any transfer to record a full or partial payment</p>
+            </div>
+        </div>
+
+        {% if transfers %}
+        <div class="transfer-list">
+            {% for t in transfers %}
+            <div class="transfer-row">
+                <div>
+                    <div class="transfer-people">
+                        <strong>{{ t.from_name }}</strong>
+                        <span class="transfer-arrow">&rarr; owes &rarr;</span>
+                        <strong>{{ t.to_name }}</strong>
+                    </div>
+                    <span class="meta-text">{{ t.group_name }}</span>
+                </div>
+                <div class="transfer-right">
+                    <span class="transfer-amount">{{ t.amount }}</span>
+                    <a
+                        href="{{ url_for('group_detail', group_id=t.group_id) }}#record-settlement-card"
+                        class="btn btn-primary btn-xs"
+                    >
+                        Settle Up
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state empty-state-card">
+            <p class="empty-state-title">All settled up</p>
+            <p class="empty-state-desc">
+                No pending debts right now. Once you record an expense inside a group, simplified transfers and Settle Up actions appear here.
+            </p>
+            <a href="{{ url_for('expenses_page') }}" class="btn btn-secondary btn-sm">View or Add Expenses</a>
+        </div>
+        {% endif %}
+    </article>
+
+    <!-- Settlement History Across All Groups -->
+    <article class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Settlement History</h2>
+                <p class="card-subtitle">All paid and pending repayments across your groups</p>
+            </div>
+        </div>
+
+        {% if settlements %}
+        <div class="table-scroll">
+            <table class="tx-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Payment</th>
+                        <th>Status</th>
+                        <th class="tx-amount-col">Amount</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in settlements %}
+                    <tr>
+                        <td class="tx-date">{{ s.date }}</td>
+                        <td>
+                            <div class="tx-title">
+                                <strong>{{ s.payer_name }}</strong>
+                                <span class="transfer-arrow">&rarr; paid &rarr;</span>
+                                <strong>{{ s.receiver_name }}</strong>
+                            </div>
+                            <div class="expense-meta">
+                                <span class="badge badge-split">{{ s.group_name }}</span>
+                                <span class="badge badge-neutral">{{ s.payment_method }}</span>
+                                {% if s.note %}
+                                    <span class="meta-text">{{ s.note }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            {% if s.status == 'paid' %}
+                                <span class="badge badge-paid">Paid</span>
+                            {% else %}
+                                <span class="badge badge-pending">Pending</span>
+                            {% endif %}
+                        </td>
+                        <td class="tx-amount-col">
+                            <span class="tx-total">{{ s.amount }}</span>
+                        </td>
+                        <td style="text-align: right;">
+                            {% if s.can_mark_paid %}
+                            <form
+                                method="POST"
+                                action="{{ url_for('mark_settlement_paid', group_id=s.group_id, settlement_id=s.id) }}"
+                                onsubmit="return confirm('Confirm marking this {{ s.amount }} payment as paid?');"
+                                data-loading-form
+                            >
+                                <input type="hidden" name="next" value="{{ url_for('settlements_page') }}">
+                                <button type="submit" class="btn btn-primary btn-xs" data-loading-text="Updating...">Confirm Paid</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state empty-state-card">
+            <p class="empty-state-title">No settlements recorded yet</p>
+            <p class="empty-state-desc">Recorded payments and pending confirmations will appear here.</p>
+        </div>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

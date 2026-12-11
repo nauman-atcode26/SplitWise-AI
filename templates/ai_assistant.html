@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+
+{% block title %}AI Assistant — SplitWise AI{% endblock %}
+{% block page_title %}SplitWise AI Assistant{% endblock %}
+{% block page_subtitle %}Ask questions grounded in your verified SQLite ledger{% endblock %}
+{% block topbar_search %}{% endblock %}
+
+{% block content %}
+<!-- Provider Configuration Status Notice -->
+{% if not ai_status.configured %}
+<section class="alert alert-warning ai-config-banner" role="status">
+    <div>
+        <strong>AI Provider Configuration Required</strong>
+        <p class="ai-config-desc">
+            {{ ai_status.missing_message }}
+            Verified SQLite calculations below remain active, while live AI chat and AI commentary require a server-side API key (`GEMINI_API_KEY` or `OPENAI_API_KEY`) in your environment or `.env` file.
+        </p>
+    </div>
+    <span class="badge badge-neutral">Not Configured</span>
+</section>
+{% endif %}
+
+<section class="ai-workspace-grid">
+    <!-- Left Column: Verified SQLite Calculations + AI Commentary -->
+    <div class="ai-side-col">
+        <!-- Verified Database Calculations -->
+        <article class="card">
+            <div class="card-header">
+                <div>
+                    <div class="section-tag-row">
+                        <span class="data-source-pill pill-db">Verified SQLite Data</span>
+                    </div>
+                    <h2 class="card-title">Monthly &amp; Group Ledger</h2>
+                    <p class="card-subtitle">{{ context.month_label }} &middot; Exact database calculations</p>
+                </div>
+                <span class="chart-stat-pill">{{ context.balances.net_balance }}</span>
+            </div>
+
+            <div class="ai-metrics-grid">
+                <div class="ai-metric-box">
+                    <span class="meta-label">Spent This Month (Your Share)</span>
+                    <strong class="ai-metric-val">{{ context.monthly_summary.user_share }}</strong>
+                    <span class="meta-text">{{ context.monthly_summary.expense_count }} expense(s)</span>
+                </div>
+                <div class="ai-metric-box">
+                    <span class="meta-label">You Paid This Month</span>
+                    <strong class="ai-metric-val text-positive">{{ context.monthly_summary.user_paid }}</strong>
+                    <span class="meta-text">Group vol: {{ context.monthly_summary.group_volume }}</span>
+                </div>
+                <div class="ai-metric-box">
+                    <span class="meta-label">Who Owes You</span>
+                    <strong class="ai-metric-val text-positive">{{ context.balances.you_are_owed }}</strong>
+                    <span class="meta-text">{{ context.balances.who_owes_me|length }} pending</span>
+                </div>
+                <div class="ai-metric-box">
+                    <span class="meta-label">Whom You Owe</span>
+                    <strong class="ai-metric-val text-negative">{{ context.balances.you_owe }}</strong>
+                    <span class="meta-text">{{ context.balances.whom_i_owe|length }} pending</span>
+                </div>
+            </div>
+
+            <!-- Group-Wise Expense Comparison -->
+            <div class="ai-subsection">
+                <h3 class="ai-sub-title">Group-Wise Comparison</h3>
+                {% if context.groups %}
+                    <div class="ai-mini-list">
+                        {% for grp in context.groups %}
+                        <div class="ai-mini-row">
+                            <div>
+                                <strong>{{ grp.name }}</strong>
+                                {% if context.highest_expense_group and context.highest_expense_group.id == grp.id %}
+                                    <span class="badge badge-split">Highest Spend</span>
+                                {% endif %}
+                                <div class="meta-text">{{ grp.expenses_count }} expense(s) &middot; Total {{ grp.total_group_spend }}</div>
+                            </div>
+                            <span class="tabular-nums {% if grp.your_net_cents > 0 %}text-positive{% elif grp.your_net_cents < 0 %}text-negative{% endif %}" style="font-weight: 700;">
+                                {{ grp.your_net_balance }}
+                            </span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="meta-text">No groups created yet.</p>
+                {% endif %}
+            </div>
+
+            <!-- Category Breakdown -->
+            <div class="ai-subsection">
+                <h3 class="ai-sub-title">Top Categories (Your Share)</h3>
+                {% if context.categories %}
+                    <div class="ai-mini-list">
+                        {% for cat in context.categories[:4] %}
+                        <div class="ai-mini-row">
+                            <span>{{ cat.category }} <span class="meta-text">({{ cat.expense_count }})</span></span>
+                            <span class="tabular-nums"><strong>{{ cat.amount }}</strong> <span class="meta-text">{{ cat.percent }}%</span></span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="meta-text">No expense categories recorded yet.</p>
+                {% endif %}
+            </div>
+        </article>
+
+        <!-- AI-Generated Commentary Card (Clearly Separated from DB Math) -->
+        <article class="card" id="ai-commentary-card">
+            <div class="card-header">
+                <div>
+                    <div class="section-tag-row">
+                        <span class="data-source-pill pill-ai">AI Commentary</span>
+                    </div>
+                    <h2 class="card-title">Smart Expense Observations</h2>
+                    <p class="card-subtitle">Generated on demand from your verified ledger</p>
+                </div>
+                {% if ai_status.configured %}
+                <button
+                    type="button"
+                    id="ai-commentary-btn"
+                    class="btn btn-secondary btn-sm"
+                    data-endpoint="{{ url_for('ai_commentary_api') }}"
+                >
+                    Generate Insights
+                </button>
+                {% endif %}
+            </div>
+
+            <div id="ai-commentary-body" class="ai-commentary-box">
+                {% if ai_status.configured %}
+                    <p class="meta-text">
+                        Click <strong>Generate Insights</strong> to have {{ ai_status.provider_label }} ({{ ai_status.model }}) summarize your monthly trend, group comparisons, and settlement tips.
+                    </p>
+                {% else %}
+                    <p class="meta-text">
+                        AI commentary is disabled until <code>GEMINI_API_KEY</code> or <code>OPENAI_API_KEY</code> is configured on the server.
+                    </p>
+                {% endif %}
+            </div>
+        </article>
+    </div>
+
+    <!-- Right Column: Premium AI Chat Interface -->
+    <article class="card ai-chat-panel">
+        <div class="ai-chat-header">
+            <div>
+                <div class="ai-chat-title-row">
+                    <h2 class="card-title">Ask SplitWise AI</h2>
+                    {% if ai_status.configured %}
+                        <span class="badge badge-split">{{ ai_status.provider_label }} &middot; {{ ai_status.model }}</span>
+                    {% else %}
+                        <span class="badge badge-neutral">API Key Required</span>
+                    {% endif %}
+                </div>
+                <p class="card-subtitle">Private, read-only queries scoped strictly to your account</p>
+            </div>
+
+            <button
+                type="button"
+                id="ai-clear-btn"
+                class="btn btn-secondary btn-sm"
+                data-endpoint="{{ url_for('ai_clear_chat') }}"
+            >
+                Clear Chat
+            </button>
+        </div>
+
+        <!-- Suggested Questions -->
+        <div class="ai-prompt-chips" aria-label="Suggested questions">
+            <button type="button" class="ai-chip" data-ai-prompt="How much have I spent this month?">Spent this month?</button>
+            <button type="button" class="ai-chip" data-ai-prompt="Who owes me money?">Who owes me?</button>
+            <button type="button" class="ai-chip" data-ai-prompt="Whom do I owe?">Whom do I owe?</button>
+            <button type="button" class="ai-chip" data-ai-prompt="Which group has the highest expenses?">Highest expense group?</button>
+            <button type="button" class="ai-chip" data-ai-prompt="Show my recent expenses.">Recent expenses</button>
+            <button type="button" class="ai-chip" data-ai-prompt="Summarize my monthly spending.">Monthly summary</button>
+            <button type="button" class="ai-chip" data-ai-prompt="What are my biggest expense categories?">Biggest categories</button>
+            <button type="button" class="ai-chip" data-ai-prompt="Give me an overview of my group expenses.">Group overview</button>
+        </div>
+
+        <!-- Conversation History Feed -->
+        <div id="ai-chat-feed" class="ai-chat-feed ai-chat-feed-tall" aria-live="polite">
+            <div class="ai-bubble-row ai-bubble-bot">
+                <div class="ai-msg ai-msg-bot">
+                    <div class="ai-msg-header">
+                        <span class="ai-msg-sender">SplitWise AI</span>
+                        <span class="ai-msg-badge">Read-Only Ledger</span>
+                    </div>
+                    <div class="ai-msg-body">
+                        Hello {{ current_user.name }}. Ask about your monthly spending, group balances, categories, or who owes whom.
+                    </div>
+                </div>
+            </div>
+
+            {% for msg in chat_history %}
+            <div class="ai-bubble-row {% if msg.role == 'user' %}ai-bubble-user{% else %}ai-bubble-bot{% endif %}" data-history-msg>
+                <div class="ai-msg {% if msg.role == 'user' %}ai-msg-user{% else %}ai-msg-bot{% endif %}">
+                    <div class="ai-msg-header">
+                        <span class="ai-msg-sender">{% if msg.role == 'user' %}You{% else %}SplitWise AI{% endif %}</span>
+                        {% if msg.meta %}
+                            <span class="ai-msg-badge">{{ msg.meta }}</span>
+                        {% endif %}
+                        {% if msg.time %}
+                            <span class="ai-msg-time">{{ msg.time }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="ai-msg-body">{{ msg.content }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Typing / Loading Indicator -->
+        <div id="ai-typing-indicator" class="ai-typing-row hidden" aria-live="polite">
+            <span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span>SplitWise AI is analyzing your ledger...</span>
+        </div>
+
+        <!-- Chat Input Bar -->
+        <form id="ai-ask-form" class="ai-ask-form" data-endpoint="{{ url_for('ai_insights_api') }}">
+            <label for="ai-question-input" class="sr-only">Ask SplitWise AI</label>
+            <input
+                id="ai-question-input"
+                type="text"
+                class="form-input"
+                maxlength="600"
+                placeholder="Ask e.g. 'How much have I spent this month?' or 'Who owes me money?'"
+                required
+            >
+            <button type="submit" class="btn btn-primary" id="ai-submit-btn">
+                <span>Send</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <line x1="22" y1="2" x2="11" y2="13"/>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                </svg>
+            </button>
+        </form>
+    </article>
+</section>
+{% endblock %}

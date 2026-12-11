@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Create Account — SplitWise AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="auth-body">
+    <main class="auth-shell">
+        <section class="auth-showcase" aria-hidden="true">
+            <span class="auth-pill">Get Started Free</span>
+            <h2 class="auth-showcase-title">Built for roommates, trips, and modern teams.</h2>
+            <p class="auth-showcase-desc">
+                Create an account in seconds, invite group members by email, and track every shared rupee transparently.
+            </p>
+            <div class="auth-features">
+                <div class="auth-feature-item">
+                    <span class="auth-feature-icon">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                        </svg>
+                    </span>
+                    <span>Encrypted passwords &amp; private group permissions</span>
+                </div>
+                <div class="auth-feature-item">
+                    <span class="auth-feature-icon">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <circle cx="12" cy="12" r="10"/>
+                            <path d="M12 6v6l4 2"/>
+                        </svg>
+                    </span>
+                    <span>Instant balance recalculation on every transaction</span>
+                </div>
+                <div class="auth-feature-item">
+                    <span class="auth-feature-icon">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                        </svg>
+                    </span>
+                    <span>Clean financial ledger stored reliably in SQLite</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="auth-card">
+            <div class="auth-brand">
+                <div class="brand-logo" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                    </svg>
+                </div>
+                <div>
+                    <span class="brand-name">SplitWise <span class="brand-ai">AI</span></span>
+                    <p class="brand-tag">Smart Expense Sharing</p>
+                </div>
+            </div>
+
+            <h1 class="auth-title">Create your account</h1>
+            <p class="auth-subtitle">Start organizing shared bills and group balances.</p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-stack">
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }}">{{ message }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% if error %}
+                <div class="alert alert-error">{{ error }}</div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('register', next=next_url) if next_url else url_for('register') }}" class="auth-form" data-loading-form>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ next_url or '' }}">
+                <div class="form-group">
+                    <label for="name" class="form-label">Full name</label>
+                    <input
+                        id="name"
+                        name="name"
+                        type="text"
+                        class="form-input"
+                        placeholder="Alex Johnson"
+                        value="{{ name or '' }}"
+                        minlength="2"
+                        maxlength="80"
+                        required
+                        autocomplete="name"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="email" class="form-label">Email address</label>
+                    <input
+                        id="email"
+                        name="email"
+                        type="email"
+                        class="form-input"
+                        placeholder="alex@example.com"
+                        value="{{ email or '' }}"
+                        required
+                        autocomplete="email"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="password" class="form-label">Password</label>
+                    <div class="input-password-wrap">
+                        <input
+                            id="password"
+                            name="password"
+                            type="password"
+                            class="form-input"
+                            placeholder="At least 6 characters"
+                            minlength="6"
+                            required
+                            autocomplete="new-password"
+                        >
+                        <button type="button" class="password-toggle" data-toggle-password="password">Show</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="confirm_password" class="form-label">Confirm password</label>
+                    <div class="input-password-wrap">
+                        <input
+                            id="confirm_password"
+                            name="confirm_password"
+                            type="password"
+                            class="form-input"
+                            placeholder="Re-enter your password"
+                            minlength="6"
+                            required
+                            autocomplete="new-password"
+                        >
+                        <button type="button" class="password-toggle" data-toggle-password="confirm_password">Show</button>
+                    </div>
+                    <p id="register-password-hint" class="form-hint">Use at least 6 characters.</p>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block" data-loading-text="Creating account...">Create Account</button>
+            </form>
+
+            <p class="auth-footer">
+                Already have an account?
+                <a href="{{ url_for('login', next=next_url) if next_url else url_for('login') }}" class="auth-link">Sign in</a>
+            </p>
+        </section>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

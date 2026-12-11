@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+
+{% block title %}Transactions — SplitWise AI{% endblock %}
+{% block page_title %}Transactions &amp; Balances{% endblock %}
+{% block page_subtitle %}Simplified settlement obligations and complete group transaction ledger{% endblock %}
+{% block topbar_search %}{% endblock %}
+
+{% block content %}
+<!-- Balance Overview Strip -->
+<section class="kpi-grid" aria-label="Transaction Totals">
+    <article class="kpi-card kpi-card-highlight">
+        <div class="kpi-header">
+            <span class="kpi-label">Net Balance</span>
+        </div>
+        <div class="kpi-value {% if summary.net_cents > 0 %}text-positive{% elif summary.net_cents < 0 %}text-negative{% endif %}">
+            {{ summary.net_balance }}
+        </div>
+        <p class="kpi-foot">Combined across all groups</p>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-header">
+            <span class="kpi-label">You Are Owed</span>
+        </div>
+        <div class="kpi-value text-positive">{{ summary.you_are_owed }}</div>
+        <p class="kpi-foot">Incoming receivables</p>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-header">
+            <span class="kpi-label">You Owe</span>
+        </div>
+        <div class="kpi-value text-negative">{{ summary.you_owe }}</div>
+        <p class="kpi-foot">Pending payables</p>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-header">
+            <span class="kpi-label">Pending Transfers</span>
+        </div>
+        <div class="kpi-value">{{ transfers|length }}</div>
+        <p class="kpi-foot">Simplified settlements needed</p>
+    </article>
+</section>
+
+<section class="group-detail-grid">
+    <!-- Transaction Ledger -->
+    <article class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Transaction Ledger</h2>
+                <p class="card-subtitle">Every expense recorded across your groups</p>
+            </div>
+            <div class="filter-tabs" role="tablist" aria-label="Filter transactions">
+                <button type="button" class="tab-btn active" data-tx-filter="all">All</button>
+                <button type="button" class="tab-btn" data-tx-filter="lent">You Lent</button>
+                <button type="button" class="tab-btn" data-tx-filter="borrowed">You Borrowed</button>
+            </div>
+        </div>
+
+        {% if expenses %}
+        <div class="table-scroll">
+            <table class="tx-table" id="transactions-ledger-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Description</th>
+                        <th>Paid By</th>
+                        <th class="tx-amount-col">Total &amp; Impact</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for exp in expenses %}
+                    <tr class="tx-ledger-row" data-direction="{{ exp.direction }}">
+                        <td class="tx-date">{{ exp.date }}</td>
+                        <td>
+                            <div class="tx-title">
+                                <a href="{{ url_for('group_detail', group_id=exp.group_id) }}" class="auth-link">{{ exp.title }}</a>
+                            </div>
+                            <div class="expense-meta">
+                                <span class="badge badge-neutral">{{ exp.group }}</span>
+                                <span class="badge badge-split">{{ exp.split_type }}</span>
+                            </div>
+                        </td>
+                        <td><strong>{{ exp.payer }}</strong></td>
+                        <td class="tx-amount-col">
+                            <span class="tx-total">{{ exp.amount }}</span>
+                            <span class="tx-impact">
+                                {% if exp.direction == 'lent' %}
+                                    <span class="text-positive">lent {{ exp.share }}</span>
+                                {% elif exp.direction == 'borrowed' %}
+                                    <span class="text-negative">owe {{ exp.share }}</span>
+                                {% else %}
+                                    <span class="meta-text">settled</span>
+                                {% endif %}
+                            </span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div id="tx-empty-filter" class="empty-state hidden">
+            No transactions match this filter.
+        </div>
+        {% else %}
+        <div class="empty-state empty-state-card">
+            <p class="empty-state-title">No transactions yet</p>
+            <p class="empty-state-desc">Once expenses are added to your groups, they will appear in this ledger.</p>
+        </div>
+        {% endif %}
+    </article>
+
+    <!-- Simplified Who Owes Whom Across All Groups -->
+    <article class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Who Owes Whom</h2>
+                <p class="card-subtitle">Simplified settlement plan per group</p>
+            </div>
+        </div>
+
+        {% if transfers %}
+        <div class="transfer-list">
+            {% for t in transfers %}
+            <a href="{{ url_for('group_detail', group_id=t.group_id) }}#record-settlement-card" class="transfer-row" style="text-decoration: none; color: inherit;">
+                <div>
+                    <div class="transfer-people">
+                        <strong>{{ t.from_name }}</strong>
+                        <span class="transfer-arrow">&rarr; owes &rarr;</span>
+                        <strong>{{ t.to_name }}</strong>
+                    </div>
+                    <span class="meta-text">{{ t.group_name }}</span>
+                </div>
+                <div class="transfer-right">
+                    <span class="transfer-amount">{{ t.amount }}</span>
+                    <span class="badge badge-split">Settle &rarr;</span>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state empty-state-card">
+            <p class="empty-state-title">All settled up</p>
+            <p class="empty-state-desc">There are no pending balances across any of your groups.</p>
+        </div>
+        {% endif %}
+    </article>
+</section>
+
+<!-- Cross-Group Settlement History -->
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Settlement History</h2>
+            <p class="card-subtitle">All paid and pending repayments across your groups</p>
+        </div>
+    </div>
+
+    {% if settlements %}
+    <div class="table-scroll">
+        <table class="tx-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Payment Details</th>
+                    <th>Group</th>
+                    <th>Status</th>
+                    <th class="tx-amount-col">Amount</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in settlements %}
+                <tr>
+                    <td class="tx-date">{{ s.date }}</td>
+                    <td>
+                        <div class="tx-title">
+                            <strong>{{ s.payer_name }}</strong>
+                            <span class="transfer-arrow">&rarr; paid &rarr;</span>
+                            <strong>{{ s.receiver_name }}</strong>
+                        </div>
+                        <div class="expense-meta">
+                            <span class="badge badge-neutral">{{ s.payment_method }}</span>
+                            {% if s.note %}
+                                <span class="meta-text">{{ s.note }}</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        <a href="{{ url_for('group_detail', group_id=s.group_id) }}" class="badge badge-split" style="text-decoration: none;">
+                            {{ s.group_name }}
+                        </a>
+                    </td>
+                    <td>
+                        {% if s.status == 'paid' %}
+                            <span class="badge badge-paid">Paid</span>
+                        {% else %}
+                            <span class="badge badge-pending">Pending</span>
+                        {% endif %}
+                    </td>
+                    <td class="tx-amount-col">
+                        <span class="tx-total">{{ s.amount }}</span>
+                    </td>
+                    <td style="text-align: right;">
+                        {% if s.can_mark_paid %}
+                        <form
+                            method="POST"
+                            action="{{ url_for('mark_settlement_paid', group_id=s.group_id, settlement_id=s.id) }}"
+                            onsubmit="return confirm('Confirm marking this {{ s.amount }} payment as paid?');"
+                            data-loading-form
+                        >
+                            <input type="hidden" name="next" value="{{ url_for('transactions_page') }}">
+                            <button type="submit" class="btn btn-primary btn-xs" data-loading-text="Updating...">Confirm Paid</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state empty-state-card">
+        <p class="empty-state-title">No settlements recorded yet</p>
+        <p class="empty-state-desc">Open any group to settle a pending balance and track repayments here.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

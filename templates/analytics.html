@@ -1,0 +1,349 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics — SplitWise AI{% endblock %}
+{% block page_title %}Analytics Dashboard{% endblock %}
+{% block page_subtitle %}Comprehensive spending breakdown across groups, categories, members, and time{% endblock %}
+{% block topbar_search %}{% endblock %}
+
+{% block content %}
+<div id="analytics-root" data-api-url="{{ url_for('analytics_api') }}">
+    {% if analytics_error %}
+        <div class="alert alert-error" id="analytics-error-banner">{{ analytics_error }}</div>
+    {% else %}
+        <div class="alert alert-error hidden" id="analytics-error-banner"></div>
+    {% endif %}
+
+    <!-- Date-Range Filter Bar -->
+    <section class="card analytics-filter-card" aria-label="Date range filter">
+        <div class="analytics-filter-top">
+            <div>
+                <div class="analytics-filter-title-row">
+                    <h2 class="card-title">Date Range</h2>
+                    <span id="analytics-range-label" class="chart-stat-pill">{{ report.range.label }}</span>
+                    <span id="analytics-loading-badge" class="badge badge-neutral hidden">Updating...</span>
+                </div>
+                <p class="card-subtitle">Filter all totals, charts, and breakdowns by period</p>
+            </div>
+
+            <div class="filter-tabs" role="tablist" aria-label="Preset date ranges">
+                <button type="button" class="tab-btn analytics-range-btn {% if report.range.key == 'weekly' %}active{% endif %}" data-range="weekly">Weekly</button>
+                <button type="button" class="tab-btn analytics-range-btn {% if report.range.key == 'monthly' %}active{% endif %}" data-range="monthly">Monthly</button>
+                <button type="button" class="tab-btn analytics-range-btn {% if report.range.key == 'yearly' %}active{% endif %}" data-range="yearly">Yearly</button>
+                <button type="button" class="tab-btn analytics-range-btn {% if report.range.key == 'all' %}active{% endif %}" data-range="all">All Time</button>
+                <button type="button" class="tab-btn analytics-range-btn {% if report.range.key == 'custom' %}active{% endif %}" data-range="custom">Custom</button>
+            </div>
+        </div>
+
+        <form
+            id="analytics-custom-form"
+            method="GET"
+            action="{{ url_for('analytics_page') }}"
+            class="analytics-custom-form {% if report.range.key != 'custom' %}hidden{% endif %}"
+        >
+            <input type="hidden" name="range" value="custom">
+            <div class="form-group">
+                <label for="analytics-start-date" class="form-label">Start date</label>
+                <input
+                    id="analytics-start-date"
+                    name="start_date"
+                    type="date"
+                    class="form-input"
+                    value="{{ report.range.start_date }}"
+                    required
+                >
+            </div>
+            <div class="form-group">
+                <label for="analytics-end-date" class="form-label">End date</label>
+                <input
+                    id="analytics-end-date"
+                    name="end_date"
+                    type="date"
+                    class="form-input"
+                    value="{{ report.range.end_date }}"
+                    required
+                >
+            </div>
+            <button type="submit" class="btn btn-primary">Apply Range</button>
+        </form>
+    </section>
+
+    <!-- Overview KPI Row -->
+    <section class="kpi-grid" aria-label="Analytics Totals">
+        <article class="kpi-card kpi-card-highlight">
+            <div class="kpi-header">
+                <span class="kpi-label">Total Expenses (All Groups)</span>
+                <span class="kpi-icon kpi-icon-emerald" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                        <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                    </svg>
+                </span>
+            </div>
+            <div class="kpi-value" id="kpi-total-group-spend">{{ report.overview.total_group_spend }}</div>
+            <p class="kpi-foot" id="kpi-expense-count">
+                Across {{ report.overview.expense_count }} {% if report.overview.expense_count == 1 %}expense{% else %}expenses{% endif %}
+            </p>
+        </article>
+
+        <article class="kpi-card">
+            <div class="kpi-header">
+                <span class="kpi-label">Your Total Share</span>
+                <span class="kpi-icon kpi-icon-emerald" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="M12 3v9l6.36 6.36"/>
+                    </svg>
+                </span>
+            </div>
+            <div class="kpi-value text-positive" id="kpi-user-share">{{ report.overview.total_user_share }}</div>
+            <p class="kpi-foot">Your split portion in range</p>
+        </article>
+
+        <article class="kpi-card">
+            <div class="kpi-header">
+                <span class="kpi-label">Total You Paid</span>
+                <span class="kpi-icon kpi-icon-slate" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                        <rect x="2" y="5" width="20" height="14" rx="2"/>
+                        <line x1="2" y1="10" x2="22" y2="10"/>
+                    </svg>
+                </span>
+            </div>
+            <div class="kpi-value" id="kpi-user-paid">{{ report.overview.total_user_paid }}</div>
+            <p class="kpi-foot">Out-of-pocket payments</p>
+        </article>
+
+        <article class="kpi-card">
+            <div class="kpi-header">
+                <span class="kpi-label">Average Expense</span>
+                <span class="kpi-icon kpi-icon-slate" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                        <line x1="18" y1="20" x2="18" y2="10"/>
+                        <line x1="12" y1="20" x2="12" y2="4"/>
+                        <line x1="6" y1="20" x2="6" y2="14"/>
+                    </svg>
+                </span>
+            </div>
+            <div class="kpi-value" id="kpi-avg-expense">{{ report.overview.average_expense }}</div>
+            <p class="kpi-foot" id="kpi-active-groups">
+                {{ report.overview.active_groups_in_range }} of {{ report.overview.total_groups_count }} groups active
+            </p>
+        </article>
+    </section>
+
+    <!-- Row 1: Monthly Spending Overview + Category Breakdown -->
+    <section class="analytics-grid">
+        <article class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Monthly Spending Overview</h2>
+                    <p class="card-subtitle">Group volume vs your split share vs amount you paid</p>
+                </div>
+            </div>
+            <div class="chart-canvas-box {% if not report.monthly_series %}hidden{% endif %}" id="wrap-chart-monthly">
+                <canvas id="chart-monthly"></canvas>
+            </div>
+            <div id="empty-monthly" class="empty-state empty-state-card {% if report.monthly_series %}hidden{% endif %}">
+                <p class="empty-state-title">No monthly expenses in this range</p>
+                <p class="empty-state-desc">Try selecting a wider date range or add an expense inside a group.</p>
+            </div>
+        </article>
+
+        <article class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Category-Wise Breakdown</h2>
+                    <p class="card-subtitle">Total group spending across categories</p>
+                </div>
+            </div>
+            <div class="chart-canvas-box chart-canvas-sm {% if not report.categories %}hidden{% endif %}" id="wrap-chart-categories">
+                <canvas id="chart-categories"></canvas>
+            </div>
+            <div id="empty-categories" class="empty-state empty-state-card {% if report.categories %}hidden{% endif %}">
+                <p class="empty-state-title">No category data in this range</p>
+                <p class="empty-state-desc">Expenses recorded in this range will break down by category here.</p>
+            </div>
+            <div class="table-scroll {% if not report.categories %}hidden{% endif %}" id="wrap-table-categories" style="margin-top: 1rem;">
+                <table class="tx-table">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Count</th>
+                            <th class="tx-amount-col">Group Spend</th>
+                            <th class="tx-amount-col">Your Share</th>
+                        </tr>
+                    </thead>
+                    <tbody id="analytics-category-tbody">
+                        {% for cat in report.categories %}
+                        <tr>
+                            <td>
+                                <span class="legend-dot" style="display:inline-block; background-color: {{ cat.color }}; margin-right: 0.45rem;"></span>
+                                <strong>{{ cat.category }}</strong>
+                            </td>
+                            <td class="tabular-nums">{{ cat.expense_count }}</td>
+                            <td class="tx-amount-col">{{ cat.group_spend }} <span class="meta-text">({{ cat.group_percent }}%)</span></td>
+                            <td class="tx-amount-col text-positive">{{ cat.user_share }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </article>
+    </section>
+
+    <!-- Row 2: Group-Wise Comparison + Member-Wise Statistics -->
+    <section class="analytics-two-col">
+        <article class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Group-Wise Spending Comparison</h2>
+                    <p class="card-subtitle">Total spend vs your share per group</p>
+                </div>
+            </div>
+            <div class="chart-canvas-box chart-canvas-sm {% if not report.groups %}hidden{% endif %}" id="wrap-chart-groups">
+                <canvas id="chart-groups"></canvas>
+            </div>
+            <div id="empty-groups" class="empty-state empty-state-card {% if report.groups %}hidden{% endif %}">
+                <p class="empty-state-title">No groups yet</p>
+                <p class="empty-state-desc">Create a group to compare spending across trips and households.</p>
+            </div>
+            <div class="table-scroll {% if not report.groups %}hidden{% endif %}" id="wrap-table-groups" style="margin-top: 1rem;">
+                <table class="tx-table">
+                    <thead>
+                        <tr>
+                            <th>Group</th>
+                            <th>Expenses</th>
+                            <th class="tx-amount-col">Group Spend</th>
+                            <th class="tx-amount-col">Your Share</th>
+                            <th class="tx-amount-col">Net Balance</th>
+                        </tr>
+                    </thead>
+                    <tbody id="analytics-group-tbody">
+                        {% for grp in report.groups %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('group_detail', group_id=grp.id) }}" class="auth-link">{{ grp.name }}</a>
+                            </td>
+                            <td class="tabular-nums">{{ grp.expense_count }}</td>
+                            <td class="tx-amount-col"><strong>{{ grp.group_spend }}</strong></td>
+                            <td class="tx-amount-col">{{ grp.user_share }}</td>
+                            <td class="tx-amount-col {% if grp.net_status == 'owed' %}text-positive{% elif grp.net_status == 'owe' %}text-negative{% endif %}">
+                                <strong>{{ grp.net_balance }}</strong>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </article>
+
+        <article class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Member-Wise Spending Statistics</h2>
+                    <p class="card-subtitle">Total paid vs split share across your shared groups</p>
+                </div>
+            </div>
+            <div class="chart-canvas-box chart-canvas-sm {% if not report.members %}hidden{% endif %}" id="wrap-chart-members">
+                <canvas id="chart-members"></canvas>
+            </div>
+            <div id="empty-members" class="empty-state empty-state-card {% if report.members %}hidden{% endif %}">
+                <p class="empty-state-title">No member statistics in this range</p>
+                <p class="empty-state-desc">Member statistics appear once you belong to a group.</p>
+            </div>
+            <div class="table-scroll {% if not report.members %}hidden{% endif %}" id="wrap-table-members" style="margin-top: 1rem;">
+                <table class="tx-table">
+                    <thead>
+                        <tr>
+                            <th>Member</th>
+                            <th class="tx-amount-col">Paid</th>
+                            <th class="tx-amount-col">Split Share</th>
+                            <th class="tx-amount-col">Range Net</th>
+                        </tr>
+                    </thead>
+                    <tbody id="analytics-member-tbody">
+                        {% for m in report.members %}
+                        <tr>
+                            <td>
+                                <strong>{{ m.name }}</strong>
+                                {% if m.is_current_user %}
+                                    <span class="badge badge-split">You</span>
+                                {% endif %}
+                            </td>
+                            <td class="tx-amount-col">{{ m.total_paid }} <span class="meta-text">({{ m.paid_count }})</span></td>
+                            <td class="tx-amount-col">{{ m.total_share }}</td>
+                            <td class="tx-amount-col {% if m.net_status == 'owed' %}text-positive{% elif m.net_status == 'owe' %}text-negative{% endif %}">
+                                <strong>{{ m.net_contrib }}</strong>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </article>
+    </section>
+
+    <!-- Recent Expense Activity -->
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Recent Expense Activity</h2>
+                <p class="card-subtitle">Latest transactions matching the selected date filter</p>
+            </div>
+            <a href="{{ url_for('expenses_page') }}" class="btn btn-secondary btn-sm">View All Expenses</a>
+        </div>
+
+        <div class="table-scroll {% if not report.recent_expenses %}hidden{% endif %}" id="wrap-table-recent">
+            <table class="tx-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Expense</th>
+                        <th>Group</th>
+                        <th>Paid By</th>
+                        <th class="tx-amount-col">Total &amp; Share</th>
+                    </tr>
+                </thead>
+                <tbody id="analytics-recent-tbody">
+                    {% for exp in report.recent_expenses %}
+                    <tr>
+                        <td class="tx-date">{{ exp.date }}</td>
+                        <td>
+                            <div class="tx-title">
+                                <a href="{{ url_for('group_detail', group_id=exp.group_id) }}" class="auth-link">{{ exp.title }}</a>
+                            </div>
+                            <span class="badge badge-neutral">{{ exp.category }}</span>
+                            <span class="badge badge-split">{{ exp.split_type }}</span>
+                        </td>
+                        <td><span class="badge badge-neutral">{{ exp.group }}</span></td>
+                        <td><strong>{{ exp.payer }}</strong></td>
+                        <td class="tx-amount-col">
+                            <span class="tx-total">{{ exp.amount }}</span>
+                            <span class="tx-impact">
+                                {% if exp.direction == 'lent' %}
+                                    <span class="text-positive">lent {{ exp.share }}</span>
+                                {% elif exp.direction == 'borrowed' %}
+                                    <span class="text-negative">owe {{ exp.share }}</span>
+                                {% else %}
+                                    <span class="meta-text">settled</span>
+                                {% endif %}
+                            </span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div id="empty-recent" class="empty-state empty-state-card {% if report.recent_expenses %}hidden{% endif %}">
+            <p class="empty-state-title">No expenses in this date range</p>
+            <p class="empty-state-desc">Choose another filter or add an expense in one of your groups.</p>
+        </div>
+    </section>
+</div>
+
+<script id="analytics-payload" type="application/json">{{ report|tojson }}</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
+{% endblock %}

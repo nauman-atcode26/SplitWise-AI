@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ code }} {{ title }} — SplitWise AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="auth-body">
+    <main class="error-shell">
+        <section class="card error-card">
+            <span class="auth-pill">HTTP {{ code }}</span>
+            <h1 class="auth-title">{{ title }}</h1>
+            <p class="auth-subtitle">{{ message }}</p>
+            <div class="inline-actions" style="margin-top: 1.25rem;">
+                <a href="{{ url_for('dashboard') }}" class="btn btn-primary">Back to Dashboard</a>
+                <a href="{{ url_for('groups') }}" class="btn btn-secondary">View Groups</a>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

@@ -1,0 +1,358 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — SplitWise AI{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}Financial summary across your shared groups{% endblock %}
+
+{% block content %}
+<!-- Personalized Welcome Section -->
+<section class="welcome-banner" aria-label="Welcome summary">
+    <div>
+        <span class="welcome-eyebrow">Portfolio Overview</span>
+        <h2 class="welcome-title">Welcome back, {{ current_user.name }}</h2>
+        <p class="welcome-desc">
+            {% if summary.active_groups == 0 %}
+                Create your first group to start splitting bills and tracking balances.
+            {% elif summary.total_balance_cents > 0 %}
+                You are currently ahead by <strong class="text-positive">{{ summary.total_balance }}</strong> across {{ summary.active_groups }} active {% if summary.active_groups == 1 %}group{% else %}groups{% endif %}.
+            {% elif summary.total_balance_cents < 0 %}
+                You currently owe <strong class="text-negative">{{ summary.you_owe }}</strong> across {{ summary.active_groups }} active {% if summary.active_groups == 1 %}group{% else %}groups{% endif %}.
+            {% else %}
+                All settled up across {{ summary.active_groups }} active {% if summary.active_groups == 1 %}group{% else %}groups{% endif %}.
+            {% endif %}
+        </p>
+    </div>
+    <div class="welcome-actions">
+        <a href="{{ url_for('settlements_page') }}" class="btn btn-primary">Settle Up</a>
+        <a href="{{ url_for('groups') }}" class="btn btn-secondary">My Groups</a>
+        <a href="{{ url_for('ai_assistant') }}" class="btn btn-ghost">Ask AI Insights</a>
+    </div>
+</section>
+
+<!-- Summary KPI Cards -->
+<section class="kpi-grid" aria-label="Balance Summary">
+    <article class="kpi-card kpi-card-highlight">
+        <div class="kpi-header">
+            <span class="kpi-label">Total Balance</span>
+            <span class="kpi-icon kpi-icon-emerald" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                </svg>
+            </span>
+        </div>
+        <div class="kpi-value {% if summary.total_balance_cents > 0 %}text-positive{% elif summary.total_balance_cents < 0 %}text-negative{% endif %}">
+            {{ summary.total_balance }}
+        </div>
+        <p class="kpi-foot">
+            {% if summary.total_balance_cents > 0 %}
+                Overall you are owed money
+            {% elif summary.total_balance_cents < 0 %}
+                Overall you owe money
+            {% else %}
+                All settled up so far
+            {% endif %}
+        </p>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-header">
+            <span class="kpi-label">You Are Owed</span>
+            <span class="kpi-icon kpi-icon-emerald" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                    <line x1="12" y1="19" x2="12" y2="5"/>
+                    <polyline points="5 12 12 5 19 12"/>
+                </svg>
+            </span>
+        </div>
+        <div class="kpi-value text-positive">{{ summary.you_are_owed }}</div>
+        <p class="kpi-foot">Incoming across groups</p>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-header">
+            <span class="kpi-label">You Owe</span>
+            <span class="kpi-icon kpi-icon-rose" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                    <line x1="12" y1="5" x2="12" y2="19"/>
+                    <polyline points="19 12 12 19 5 12"/>
+                </svg>
+            </span>
+        </div>
+        <div class="kpi-value text-negative">{{ summary.you_owe }}</div>
+        <p class="kpi-foot">Outgoing across groups</p>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-header">
+            <span class="kpi-label">My Groups</span>
+            <span class="kpi-icon kpi-icon-slate" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                    <circle cx="9" cy="7" r="4"/>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                </svg>
+            </span>
+        </div>
+        <div class="kpi-value">{{ summary.active_groups }}</div>
+        <p class="kpi-foot">
+            {% if summary.active_groups == 1 %}1 active group{% else %}{{ summary.active_groups }} active groups{% endif %}
+        </p>
+    </article>
+</section>
+
+<!-- Real-Data Charts Row -->
+<section class="analytics-grid" aria-label="Spending Analytics">
+    <article class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Group Spending Activity</h2>
+                <p class="card-subtitle">Total expense volume across recent dates</p>
+            </div>
+            <div class="inline-actions">
+                <span class="chart-stat-pill">Total: {{ analytics.total_group_spend }}</span>
+                <a href="{{ url_for('analytics_page') }}" class="btn btn-secondary btn-xs">Full Analytics &rarr;</a>
+            </div>
+        </div>
+
+        {% if analytics.trend %}
+        <div class="trend-chart-wrap">
+            <div class="trend-bars">
+                {% for point in analytics.trend %}
+                <div
+                    class="trend-col"
+                    data-trend-date="{{ point.date }}"
+                    data-trend-amount="{{ point.amount }}"
+                    data-trend-count="{{ point.count }}"
+                    tabindex="0"
+                >
+                    <div class="trend-bar-track">
+                        <div class="trend-bar-fill" style="height: {{ point.height_pct }}%;"></div>
+                    </div>
+                    <span class="trend-bar-label">{{ point.label }}</span>
+                </div>
+                {% endfor %}
+            </div>
+            <div class="chart-tooltip" id="trend-tooltip">
+                <span>Hover a bar to inspect daily volume</span>
+                <span class="tabular-nums">Last {{ analytics.trend|length }} active {% if analytics.trend|length == 1 %}day{% else %}days{% endif %}</span>
+            </div>
+        </div>
+        {% else %}
+        <div class="empty-state empty-state-card">
+            <p class="empty-state-title">No spending activity yet</p>
+            <p class="empty-state-desc">Add an expense inside a group to visualize daily spending trends here.</p>
+        </div>
+        {% endif %}
+    </article>
+
+    <article class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Your Share by Category</h2>
+                <p class="card-subtitle">Calculated from your SQLite expense splits</p>
+            </div>
+            <span class="chart-stat-pill">{{ analytics.total_user_spend }}</span>
+        </div>
+
+        {% if analytics.categories %}
+        <div class="donut-layout">
+            <div class="donut-svg-wrap">
+                <svg viewBox="0 0 100 100" class="donut-svg" aria-label="Spending by category chart">
+                    <circle cx="50" cy="50" r="40" class="donut-track"></circle>
+                    {% for cat in analytics.categories %}
+                    <circle
+                        cx="50"
+                        cy="50"
+                        r="40"
+                        class="donut-segment"
+                        stroke="{{ cat.color }}"
+                        stroke-dasharray="{{ cat.dash_length }} {{ cat.dash_gap }}"
+                        stroke-dashoffset="{{ cat.dash_offset }}"
+                        data-cat-name="{{ cat.category }}"
+                        data-cat-amount="{{ cat.amount }}"
+                        data-cat-percent="{{ cat.percent }}"
+                    ></circle>
+                    {% endfor %}
+                </svg>
+                <div class="donut-center">
+                    <span class="donut-center-label" id="donut-center-label">Your Share</span>
+                    <span class="donut-center-value" id="donut-center-value" data-default="{{ analytics.total_user_spend }}">
+                        {{ analytics.total_user_spend }}
+                    </span>
+                </div>
+            </div>
+
+            <div class="category-legend">
+                {% for cat in analytics.categories %}
+                <div class="legend-item">
+                    <div class="legend-left">
+                        <span class="legend-dot" style="background-color: {{ cat.color }};"></span>
+                        <span class="legend-name">{{ cat.category }}</span>
+                    </div>
+                    <div class="legend-right">
+                        <span class="legend-amount">{{ cat.amount }}</span>
+                        <span class="legend-pct">{{ cat.percent }}%</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% else %}
+        <div class="empty-state empty-state-card">
+            <p class="empty-state-title">No category data yet</p>
+            <p class="empty-state-desc">Your category breakdown will appear as soon as you participate in an expense.</p>
+        </div>
+        {% endif %}
+    </article>
+</section>
+
+<!-- Main Two-Column Content Grid -->
+<section class="dashboard-grid">
+    <!-- Recent Transactions Card -->
+    <article id="recent-expenses" class="card expenses-card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Recent Transactions</h2>
+                <p class="card-subtitle">Latest shared expenses across your groups</p>
+            </div>
+            <div class="filter-tabs" role="tablist" aria-label="Filter expenses">
+                <button type="button" class="tab-btn active" data-filter="all">All</button>
+                <button type="button" class="tab-btn" data-filter="lent">You Lent</button>
+                <button type="button" class="tab-btn" data-filter="borrowed">You Borrowed</button>
+            </div>
+        </div>
+
+        {% if recent_expenses %}
+        <div class="expense-list" id="expense-list">
+            {% for expense in recent_expenses %}
+            <a
+                href="{{ url_for('group_detail', group_id=expense.group_id) }}"
+                class="expense-row"
+                data-direction="{{ expense.direction }}"
+                data-title="{{ expense.title|lower }} {{ expense.group|lower }} {{ expense.category|lower }}"
+            >
+                <div class="expense-date">
+                    <span>{{ expense.date }}</span>
+                </div>
+                <div class="expense-main">
+                    <div class="expense-title">{{ expense.title }}</div>
+                    <div class="expense-meta">
+                        <span class="badge badge-neutral">{{ expense.group }}</span>
+                        <span class="badge badge-neutral">{{ expense.category }}</span>
+                        <span class="badge badge-split">{{ expense.split_type }}</span>
+                        <span class="meta-text">Paid by <strong>{{ expense.payer }}</strong> ({{ expense.amount }})</span>
+                    </div>
+                </div>
+                <div class="expense-amount">
+                    <span class="share-label">
+                        {% if expense.direction == 'lent' %}you lent{% elif expense.direction == 'borrowed' %}you owe{% else %}settled{% endif %}
+                    </span>
+                    <span class="share-value {% if expense.direction == 'lent' %}text-positive{% elif expense.direction == 'borrowed' %}text-negative{% endif %}">
+                        {{ expense.share }}
+                    </span>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+
+        <div id="empty-filter-state" class="empty-state hidden">
+            No matching expenses found for this filter.
+        </div>
+        {% else %}
+        <div class="empty-state empty-state-card">
+            <p class="empty-state-title">No transactions recorded yet</p>
+            <p class="empty-state-desc">
+                Open one of your groups to add your first shared expense and split it equally or with custom amounts.
+            </p>
+            <a href="{{ url_for('groups') }}" class="btn btn-primary btn-sm">Go to My Groups</a>
+        </div>
+        {% endif %}
+    </article>
+
+    <!-- Right Column: Group Overview -->
+    <div class="side-column">
+        <article class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Group Overview</h2>
+                    <p class="card-subtitle">Net balance per group</p>
+                </div>
+                <a href="{{ url_for('groups') }}" class="btn btn-secondary btn-sm">
+                    + New Group
+                </a>
+            </div>
+
+            {% if groups %}
+            <div class="group-list">
+                {% for group in groups %}
+                <a href="{{ url_for('group_detail', group_id=group.id) }}" class="group-item">
+                    <div class="group-top">
+                        <div>
+                            <div class="group-name">{{ group.name }}</div>
+                            <div class="group-members">
+                                {{ group.members }} {% if group.members == 1 %}member{% else %}members{% endif %}
+                                &middot;
+                                <span>{{ group.role|capitalize }}</span>
+                            </div>
+                        </div>
+                        <div class="group-balance {% if group.status == 'owed' %}text-positive{% elif group.status == 'owe' %}text-negative{% endif %}">
+                            {{ group.balance }}
+                        </div>
+                    </div>
+                    <div class="progress-track" aria-hidden="true">
+                        <div class="progress-fill {% if group.status == 'owe' %}fill-negative{% else %}fill-positive{% endif %}" style="width: {{ group.progress }}%;"></div>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state empty-state-card">
+                <p class="empty-state-title">No groups yet</p>
+                <p class="empty-state-desc">Create your first group to organize trips, apartments, or team lunches.</p>
+                <a href="{{ url_for('groups') }}" class="btn btn-primary btn-sm">Create a Group</a>
+            </div>
+            {% endif %}
+        </article>
+
+        <!-- Smart Settlements Summary Card -->
+        <article class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Smart Settlements</h2>
+                    <p class="card-subtitle">Pending transfers &amp; quick settle up</p>
+                </div>
+                <a href="{{ url_for('settlements_page') }}" class="btn btn-secondary btn-sm">
+                    Settle Up
+                </a>
+            </div>
+
+            {% if transfers %}
+            <div class="transfer-list">
+                {% for t in transfers[:4] %}
+                <a href="{{ url_for('group_detail', group_id=t.group_id) }}#record-settlement-card" class="transfer-row" style="text-decoration: none; color: inherit;">
+                    <div>
+                        <div class="transfer-people">
+                            <strong>{{ t.from_name }}</strong>
+                            <span class="transfer-arrow">&rarr; owes &rarr;</span>
+                            <strong>{{ t.to_name }}</strong>
+                        </div>
+                        <span class="meta-text">{{ t.group_name }}</span>
+                    </div>
+                    <div class="transfer-right">
+                        <span class="transfer-amount">{{ t.amount }}</span>
+                        <span class="badge badge-split">Settle &rarr;</span>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state empty-state-card">
+                <p class="empty-state-title">No pending settlements</p>
+                <p class="empty-state-desc">All balances are settled up. Add an expense in a group to track repayments here.</p>
+                <a href="{{ url_for('settlements_page') }}" class="btn btn-ghost btn-sm">Open Settlements</a>
+            </div>
+            {% endif %}
+        </article>
+    </div>
+</section>
+{% endblock %}

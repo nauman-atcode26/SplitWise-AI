@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block title %}Groups — SplitWise AI{% endblock %}
+{% block page_title %}Groups{% endblock %}
+{% block page_subtitle %}Create expense-sharing groups and manage members{% endblock %}
+{% block topbar_search %}{% endblock %}
+
+{% block content %}
+<section class="groups-page-grid">
+    <!-- Create New Group Form -->
+    <article class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Create a New Group</h2>
+                <p class="card-subtitle">You will automatically join as the group admin</p>
+            </div>
+        </div>
+
+        {% if error %}
+            <div class="alert alert-error">{{ error }}</div>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('groups') }}" class="stack-form" data-loading-form>
+            <div class="form-group">
+                <label for="group-name" class="form-label">Group name</label>
+                <input
+                    id="group-name"
+                    name="name"
+                    type="text"
+                    class="form-input"
+                    placeholder="e.g. Goa Weekend Trip, Apartment 4B"
+                    value="{{ form_name or '' }}"
+                    minlength="2"
+                    maxlength="100"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="group-description" class="form-label">Description (optional)</label>
+                <textarea
+                    id="group-description"
+                    name="description"
+                    class="form-input form-textarea"
+                    rows="3"
+                    maxlength="250"
+                    placeholder="What shared expenses will this group track?"
+                >{{ form_description or '' }}</textarea>
+            </div>
+
+            <button type="submit" class="btn btn-primary" data-loading-text="Creating group...">Create Group</button>
+        </form>
+    </article>
+
+    <!-- Existing Groups Grid -->
+    <article class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Your Groups ({{ groups|length }})</h2>
+                <p class="card-subtitle">Select a group to add members or record expenses</p>
+            </div>
+        </div>
+
+        {% if groups %}
+            <div class="group-cards-grid">
+                {% for group in groups %}
+                <a href="{{ url_for('group_detail', group_id=group.id) }}" class="group-card-modern">
+                    <div>
+                        <div class="group-card-top">
+                            <div class="group-emblem" aria-hidden="true">{{ group.name[:2]|upper }}</div>
+                            <span class="badge badge-neutral">{{ group.role|capitalize }}</span>
+                        </div>
+                        <div class="group-name" style="margin-top: 0.75rem;">{{ group.name }}</div>
+                        {% if group.description %}
+                            <p class="group-desc">{{ group.description }}</p>
+                        {% else %}
+                            <p class="group-desc">Shared expense ledger</p>
+                        {% endif %}
+                    </div>
+
+                    <div class="group-card-bottom">
+                        <span class="group-members">
+                            {{ group.members }} {% if group.members == 1 %}member{% else %}members{% endif %}
+                        </span>
+                        <span class="group-balance {% if group.status == 'owed' %}text-positive{% elif group.status == 'owe' %}text-negative{% endif %}">
+                            {{ group.balance }}
+                        </span>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state empty-state-card">
+                <p class="empty-state-title">You are not in any groups yet</p>
+                <p class="empty-state-desc">Use the form on the left to create your first expense-sharing group.</p>
+            </div>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

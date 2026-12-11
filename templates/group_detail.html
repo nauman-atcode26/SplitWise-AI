@@ -1,0 +1,599 @@
+{% extends "base.html" %}
+
+{% block title %}{{ group.name }} — SplitWise AI{% endblock %}
+{% block page_title %}{{ group.name }}{% endblock %}
+{% block page_subtitle %}Add expenses, split bills, and inspect real-time balances{% endblock %}
+{% block topbar_search %}{% endblock %}
+
+{% block content %}
+<div class="breadcrumb-row">
+    <a href="{{ url_for('groups') }}" class="back-link">&larr; Back to All Groups</a>
+</div>
+
+<!-- Group Summary Hero -->
+<section class="card group-hero-card">
+    <div class="group-hero-top">
+        <div>
+            <div class="group-hero-badges">
+                <span class="badge badge-split">{{ group.user_role|capitalize }}</span>
+                <span class="badge badge-neutral">
+                    {{ members|length }} {% if members|length == 1 %}member{% else %}members{% endif %}
+                </span>
+                <span class="badge badge-neutral">
+                    {{ expenses|length }} {% if expenses|length == 1 %}expense{% else %}expenses{% endif %}
+                </span>
+            </div>
+            <h2 class="group-hero-title">{{ group.name }}</h2>
+            <p class="group-hero-desc">
+                {{ group.description if group.description else "No description added for this group yet." }}
+            </p>
+        </div>
+
+        <div class="group-hero-stats">
+            <div class="hero-stat">
+                <span class="meta-label">Total Group Spend</span>
+                <strong class="hero-stat-value">{{ balances.total_spend }}</strong>
+            </div>
+            <div class="hero-stat">
+                <span class="meta-label">Your Net Balance</span>
+                <strong class="hero-stat-value {% if balances.user_net_status == 'owed' %}text-positive{% elif balances.user_net_status == 'owe' %}text-negative{% endif %}">
+                    {{ balances.user_net_formatted if balances.user_net_cents != 0 else "₹0.00" }}
+                </strong>
+            </div>
+            <a href="#record-settlement-card" class="btn btn-primary btn-sm">Settle Up</a>
+        </div>
+    </div>
+</section>
+
+<section class="group-detail-grid">
+    <!-- Left Column: Add Expense + Transaction Table -->
+    <div class="group-main-col">
+        <!-- Add Expense Card -->
+        <article id="add-expense-card" class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Add Expense</h2>
+                    <p class="card-subtitle">Split equally or assign custom amounts per member</p>
+                </div>
+            </div>
+
+            {% if expense_error %}
+                <div class="alert alert-error">{{ expense_error }}</div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('add_expense', group_id=group.id) }}" class="stack-form" id="add-expense-form" data-loading-form>
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label for="expense-title" class="form-label">Title</label>
+                        <input
+                            id="expense-title"
+                            name="title"
+                            type="text"
+                            class="form-input"
+                            placeholder="e.g. Dinner at Mario's"
+                            value="{{ expense_form.title }}"
+                            minlength="2"
+                            maxlength="120"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="expense-amount" class="form-label">Amount (₹)</label>
+                        <input
+                            id="expense-amount"
+                            name="amount"
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            class="form-input tabular-nums"
+                            placeholder="0.00"
+                            value="{{ expense_form.amount }}"
+                            required
+                        >
+                    </div>
+                </div>
+
+                <div class="form-row-3">
+                    <div class="form-group">
+                        <label for="expense-date" class="form-label">Date</label>
+                        <input
+                            id="expense-date"
+                            name="expense_date"
+                            type="date"
+                            class="form-input"
+                            value="{{ expense_form.expense_date }}"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="expense-category" class="form-label">Category</label>
+                        <select id="expense-category" name="category" class="form-input" required>
+                            {% for cat in categories %}
+                                <option value="{{ cat }}" {% if expense_form.category == cat %}selected{% endif %}>{{ cat }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="expense-payer" class="form-label">Paid by</label>
+                        <select id="expense-payer" name="paid_by" class="form-input" required>
+                            {% for member in members %}
+                                <option value="{{ member.id }}" {% if expense_form.paid_by == member.id %}selected{% endif %}>
+                                    {{ member.name }}{% if member.is_current_user %} (You){% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Split Type Selector -->
+                <div class="form-group">
+                    <span class="form-label">Split method</span>
+                    <div class="split-type-toggle">
+                        <label class="split-option">
+                            <input
+                                type="radio"
+                                name="split_type"
+                                value="equal"
+                                {% if expense_form.split_type != 'custom' %}checked{% endif %}
+                            >
+                            <span>Equal Split</span>
+                        </label>
+                        <label class="split-option">
+                            <input
+                                type="radio"
+                                name="split_type"
+                                value="custom"
+                                {% if expense_form.split_type == 'custom' %}checked{% endif %}
+                            >
+                            <span>Custom Amounts</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Participants & Shares -->
+                <div class="form-group">
+                    <div class="participants-header">
+                        <span class="form-label">Split among participants</span>
+                        <span id="split-live-summary" class="split-live-summary">Select participants</span>
+                    </div>
+
+                    <div class="participant-list">
+                        {% for member in members %}
+                        {% set is_selected = member.id in expense_form.participants %}
+                        <div class="participant-row" data-member-id="{{ member.id }}">
+                            <label class="participant-check">
+                                <input
+                                    type="checkbox"
+                                    name="participants"
+                                    value="{{ member.id }}"
+                                    class="participant-checkbox"
+                                    {% if is_selected %}checked{% endif %}
+                                >
+                                <span class="participant-name">
+                                    {{ member.name }}
+                                    {% if member.is_current_user %}
+                                        <span class="badge badge-split">You</span>
+                                    {% endif %}
+                                </span>
+                            </label>
+
+                            <span class="equal-share-preview">₹0.00</span>
+
+                            <div class="custom-share-wrap hidden">
+                                <span class="currency-prefix">₹</span>
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    name="custom_amount_{{ member.id }}"
+                                    class="form-input custom-share-input"
+                                    placeholder="0.00"
+                                    value="{{ expense_form.custom_amounts.get(member.id, '') }}"
+                                    {% if not is_selected %}disabled{% endif %}
+                                >
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary" data-loading-text="Saving expense...">Save Expense</button>
+            </form>
+        </article>
+
+        <!-- Group Settlement History -->
+        <article id="settlement-history-card" class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Settlement History</h2>
+                    <p class="card-subtitle">Pending and completed repayments</p>
+                </div>
+            </div>
+
+            {% if settlements %}
+                <div class="table-scroll">
+                    <table class="tx-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Settlement</th>
+                                <th>Status</th>
+                                <th class="tx-amount-col">Amount</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for s in settlements %}
+                            <tr>
+                                <td class="tx-date">{{ s.date }}</td>
+                                <td>
+                                    <div class="tx-title">
+                                        <strong>{{ s.payer_name }}</strong>
+                                        <span class="transfer-arrow">&rarr; paid &rarr;</span>
+                                        <strong>{{ s.receiver_name }}</strong>
+                                    </div>
+                                    <div class="expense-meta">
+                                        <span class="badge badge-neutral">{{ s.payment_method }}</span>
+                                        {% if s.note %}
+                                            <span class="meta-text">{{ s.note }}</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td>
+                                    {% if s.status == 'paid' %}
+                                        <span class="badge badge-paid">Paid</span>
+                                    {% else %}
+                                        <span class="badge badge-pending">Pending</span>
+                                    {% endif %}
+                                </td>
+                                <td class="tx-amount-col">
+                                    <span class="tx-total">{{ s.amount }}</span>
+                                </td>
+                                <td style="text-align: right;">
+                                    <div class="settlement-actions">
+                                        {% if s.can_mark_paid %}
+                                        <form
+                                            method="POST"
+                                            action="{{ url_for('mark_settlement_paid', group_id=group.id, settlement_id=s.id) }}"
+                                            onsubmit="return confirm('Confirm marking this {{ s.amount }} payment as paid?');"
+                                            data-loading-form
+                                        >
+                                            <button type="submit" class="btn btn-primary btn-xs" data-loading-text="Updating...">Confirm Paid</button>
+                                        </form>
+                                        {% endif %}
+                                        {% if s.can_delete %}
+                                        <form
+                                            method="POST"
+                                            action="{{ url_for('delete_settlement', group_id=group.id, settlement_id=s.id) }}"
+                                            onsubmit="return confirm('Remove this settlement record?');"
+                                        >
+                                            <button type="submit" class="btn-link-danger">Delete</button>
+                                        </form>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state empty-state-card">
+                    <p class="empty-state-title">No settlements recorded yet</p>
+                    <p class="empty-state-desc">When members pay each other back, pending and completed repayments will appear here.</p>
+                </div>
+            {% endif %}
+        </article>
+
+        <!-- Group Transaction Table -->
+        <article class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Transaction History</h2>
+                    <p class="card-subtitle">All recorded expenses and split breakdowns for {{ group.name }}</p>
+                </div>
+            </div>
+
+            {% if expenses %}
+                <div class="table-scroll">
+                    <table class="tx-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Expense &amp; Splits</th>
+                                <th>Paid By</th>
+                                <th class="tx-amount-col">Amount</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for expense in expenses %}
+                            <tr>
+                                <td class="tx-date">{{ expense.date }}</td>
+                                <td>
+                                    <div class="tx-title">{{ expense.title }}</div>
+                                    <div class="expense-meta">
+                                        <span class="badge badge-neutral">{{ expense.category }}</span>
+                                        <span class="badge badge-split">{{ expense.split_type }}</span>
+                                    </div>
+                                    <div class="tx-chips">
+                                        {% for s in expense.splits %}
+                                            <span class="split-chip">{{ s.name }}: {{ s.share }}</span>
+                                        {% endfor %}
+                                    </div>
+                                </td>
+                                <td>
+                                    <strong>{{ expense.payer_name }}</strong>
+                                </td>
+                                <td class="tx-amount-col">
+                                    <span class="tx-total">{{ expense.amount }}</span>
+                                    <span class="tx-impact">
+                                        {% if expense.direction == 'lent' %}
+                                            <span class="text-positive">lent {{ expense.impact }}</span>
+                                        {% elif expense.direction == 'borrowed' %}
+                                            <span class="text-negative">owe {{ expense.impact }}</span>
+                                        {% else %}
+                                            <span class="meta-text">settled</span>
+                                        {% endif %}
+                                    </span>
+                                </td>
+                                <td style="text-align: right;">
+                                    {% if expense.can_delete %}
+                                    <form
+                                        method="POST"
+                                        action="{{ url_for('delete_expense', group_id=group.id, expense_id=expense.id) }}"
+                                        onsubmit="return confirm('Delete expense \'{{ expense.title }}\'?');"
+                                    >
+                                        <button type="submit" class="btn-link-danger">Delete</button>
+                                    </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state empty-state-card">
+                    <p class="empty-state-title">No expenses in this group yet</p>
+                    <p class="empty-state-desc">Use the Add Expense form above to record your first shared bill.</p>
+                </div>
+            {% endif %}
+        </article>
+    </div>
+
+    <!-- Right Column: Who Owes Whom + Record Settlement + Member Balances + Members -->
+    <div class="side-column">
+        <!-- Who Owes Whom Card -->
+        <article class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Who Owes Whom</h2>
+                    <p class="card-subtitle">Simplified settlement summary</p>
+                </div>
+                {% if members|length >= 2 %}
+                <a href="#record-settlement-card" class="btn btn-secondary btn-xs">Record Payment</a>
+                {% endif %}
+            </div>
+
+            {% if balances.transfers %}
+                <div class="transfer-list">
+                    {% for t in balances.transfers %}
+                    <div class="transfer-row">
+                        <div class="transfer-people">
+                            <strong>{{ t.from_name }}</strong>
+                            <span class="transfer-arrow">&rarr; owes &rarr;</span>
+                            <strong>{{ t.to_name }}</strong>
+                        </div>
+                        <div class="transfer-right">
+                            <span class="transfer-amount">{{ t.amount }}</span>
+                            <button
+                                type="button"
+                                class="btn btn-primary btn-xs settle-prefill-btn"
+                                data-payer="{{ t.from_id }}"
+                                data-receiver="{{ t.to_id }}"
+                                data-amount="{{ '%.2f' % (t.amount_cents / 100) }}"
+                            >
+                                Settle Up
+                            </button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="empty-state empty-state-card">
+                    <p class="empty-state-title">All settled up</p>
+                    <p class="empty-state-desc">No pending balances between members in this group.</p>
+                </div>
+            {% endif %}
+        </article>
+
+        <!-- Record Settlement Card -->
+        <article id="record-settlement-card" class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Record Settlement</h2>
+                    <p class="card-subtitle">Log a repayment between group members and update balances</p>
+                </div>
+            </div>
+
+            {% if settlement_error %}
+                <div class="alert alert-error">{{ settlement_error }}</div>
+            {% endif %}
+
+            {% if members|length >= 2 %}
+            <form method="POST" action="{{ url_for('record_settlement', group_id=group.id) }}" class="stack-form" id="record-settlement-form" data-loading-form>
+                <input type="hidden" name="idempotency_key" value="{{ settlement_form.idempotency_key }}">
+
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label for="settlement-payer" class="form-label">Payer (who paid)</label>
+                        <select id="settlement-payer" name="payer_id" class="form-input" required>
+                            {% for member in members %}
+                                <option value="{{ member.id }}" {% if settlement_form.payer_id == member.id %}selected{% endif %}>
+                                    {{ member.name }}{% if member.is_current_user %} (You){% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="settlement-receiver" class="form-label">Receiver (who received)</label>
+                        <select id="settlement-receiver" name="receiver_id" class="form-input" required>
+                            {% for member in members %}
+                                <option value="{{ member.id }}" {% if settlement_form.receiver_id == member.id %}selected{% endif %}>
+                                    {{ member.name }}{% if member.is_current_user %} (You){% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row-3">
+                    <div class="form-group">
+                        <label for="settlement-amount" class="form-label">Amount (₹)</label>
+                        <input
+                            id="settlement-amount"
+                            name="amount"
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            class="form-input tabular-nums"
+                            placeholder="0.00"
+                            value="{{ settlement_form.amount }}"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="settlement-date" class="form-label">Date</label>
+                        <input
+                            id="settlement-date"
+                            name="settlement_date"
+                            type="date"
+                            class="form-input"
+                            value="{{ settlement_form.settlement_date }}"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="settlement-method" class="form-label">Method</label>
+                        <select id="settlement-method" name="payment_method" class="form-input" required>
+                            {% for method in settlement_methods %}
+                                <option value="{{ method }}" {% if settlement_form.payment_method == method %}selected{% endif %}>{{ method }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label for="settlement-status" class="form-label">Payment status</label>
+                        <select id="settlement-status" name="status" class="form-input" required>
+                            <option value="paid" {% if settlement_form.status != 'pending' %}selected{% endif %}>Paid (Update Balances Now)</option>
+                            <option value="pending" {% if settlement_form.status == 'pending' %}selected{% endif %}>Pending Confirmation</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="settlement-note" class="form-label">Note (optional)</label>
+                        <input
+                            id="settlement-note"
+                            name="note"
+                            type="text"
+                            maxlength="160"
+                            class="form-input"
+                            placeholder="e.g. Settled via UPI"
+                            value="{{ settlement_form.note }}"
+                        >
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary" data-loading-text="Recording settlement...">Record Settlement</button>
+            </form>
+            {% else %}
+            <div class="empty-state empty-state-card">
+                <p class="empty-state-title">Add another member to settle up</p>
+                <p class="empty-state-desc">Settlements require at least two members in the group.</p>
+            </div>
+            {% endif %}
+        </article>
+
+        <!-- Individual Member Balances -->
+        <article class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Member Balances</h2>
+                    <p class="card-subtitle">Net position per person</p>
+                </div>
+            </div>
+
+            <div class="member-list">
+                {% for mb in balances.member_balances %}
+                <div class="member-row">
+                    <div class="member-left">
+                        <div class="user-avatar" aria-hidden="true">{{ mb.initials }}</div>
+                        <div class="member-name">
+                            {{ mb.name }}
+                            {% if mb.is_current_user %}
+                                <span class="badge badge-split">You</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <span class="member-net {% if mb.status == 'owed' %}text-positive{% elif mb.status == 'owe' %}text-negative{% endif %}">
+                        {{ mb.net_formatted if mb.net_cents != 0 else "₹0.00" }}
+                    </span>
+                </div>
+                {% endfor %}
+            </div>
+        </article>
+
+        <!-- Group Members & Add Member Form -->
+        <article class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Group Members ({{ members|length }})</h2>
+                    <p class="card-subtitle">Invite registered users by email</p>
+                </div>
+            </div>
+
+            <form method="POST" action="{{ url_for('add_group_member', group_id=group.id) }}" class="inline-member-form" data-loading-form>
+                <label for="member-email" class="sr-only">Member email address</label>
+                <input
+                    id="member-email"
+                    name="email"
+                    type="email"
+                    class="form-input"
+                    placeholder="Add member by email..."
+                    required
+                >
+                <button type="submit" class="btn btn-primary" data-loading-text="Adding...">Add</button>
+            </form>
+
+            <div class="member-list">
+                {% for member in members %}
+                <div class="member-row">
+                    <div class="member-left">
+                        <div class="user-avatar" aria-hidden="true">{{ member.initials }}</div>
+                        <div>
+                            <div class="member-name">
+                                {{ member.name }}
+                                {% if member.is_current_user %}
+                                    <span class="badge badge-split">You</span>
+                                {% endif %}
+                            </div>
+                            <div class="member-email">{{ member.email }}</div>
+                        </div>
+                    </div>
+                    <span class="badge badge-neutral">{{ member.role|capitalize }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </article>
+    </div>
+</section>
+{% endblock %}

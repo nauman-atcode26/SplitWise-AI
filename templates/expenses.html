@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+
+{% block title %}Expenses — SplitWise AI{% endblock %}
+{% block page_title %}Expenses{% endblock %}
+{% block page_subtitle %}Browse and filter all shared expenses across your groups{% endblock %}
+{% block topbar_search %}{% endblock %}
+
+{% block content %}
+<!-- Quick Add Expense Bar -->
+<section class="card">
+    <div class="filter-bar">
+        <div>
+            <h2 class="card-title">Record a New Expense</h2>
+            <p class="card-subtitle">Choose a group to open its Add Expense form and split options</p>
+        </div>
+
+        {% if groups %}
+        <div class="filter-controls">
+            <label for="quick-group-select" class="sr-only">Select group</label>
+            <select id="quick-group-select" class="form-input filter-select">
+                {% for grp in groups %}
+                    <option value="{{ url_for('group_detail', group_id=grp.id) }}#add-expense-card">{{ grp.name }}</option>
+                {% endfor %}
+            </select>
+            <button type="button" id="quick-add-expense-btn" class="btn btn-primary">
+                + Add Expense in Group
+            </button>
+        </div>
+        {% else %}
+        <a href="{{ url_for('groups') }}" class="btn btn-primary">Create a Group First</a>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Full Expenses Table -->
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">All Expenses ({{ expenses|length }})</h2>
+            <p class="card-subtitle">
+                Group volume: {{ analytics.total_group_spend }} &middot; Your total split share: {{ analytics.total_user_spend }}
+            </p>
+        </div>
+
+        <div class="filter-controls">
+            <select id="expenses-group-filter" class="form-input filter-select" aria-label="Filter by group">
+                <option value="all">All Groups</option>
+                {% for grp in groups %}
+                    <option value="{{ grp.name|lower }}">{{ grp.name }}</option>
+                {% endfor %}
+            </select>
+
+            <select id="expenses-category-filter" class="form-input filter-select" aria-label="Filter by category">
+                <option value="all">All Categories</option>
+                {% for cat in categories %}
+                    <option value="{{ cat|lower }}">{{ cat }}</option>
+                {% endfor %}
+            </select>
+
+            <input
+                id="expenses-text-filter"
+                type="search"
+                class="form-input filter-select"
+                placeholder="Search title..."
+                aria-label="Search expenses by title"
+            >
+        </div>
+    </div>
+
+    {% if expenses %}
+    <div class="table-scroll">
+        <table class="tx-table" id="all-expenses-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Expense</th>
+                    <th>Group</th>
+                    <th>Paid By</th>
+                    <th>Split</th>
+                    <th class="tx-amount-col">Total / Your Share</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for exp in expenses %}
+                <tr
+                    class="filterable-row"
+                    data-group="{{ exp.group|lower }}"
+                    data-category="{{ exp.category|lower }}"
+                    data-title="{{ exp.title|lower }}"
+                >
+                    <td class="tx-date">{{ exp.date }}</td>
+                    <td>
+                        <div class="tx-title">
+                            <a href="{{ url_for('group_detail', group_id=exp.group_id) }}" class="auth-link">{{ exp.title }}</a>
+                        </div>
+                        <span class="badge badge-neutral">{{ exp.category }}</span>
+                    </td>
+                    <td>
+                        <a href="{{ url_for('group_detail', group_id=exp.group_id) }}" class="badge badge-split" style="text-decoration: none;">
+                            {{ exp.group }}
+                        </a>
+                    </td>
+                    <td><strong>{{ exp.payer }}</strong></td>
+                    <td><span class="badge badge-neutral">{{ exp.split_type }}</span></td>
+                    <td class="tx-amount-col">
+                        <span class="tx-total">{{ exp.amount }}</span>
+                        <span class="tx-impact">
+                            {% if exp.direction == 'lent' %}
+                                <span class="text-positive">lent {{ exp.share }}</span>
+                            {% elif exp.direction == 'borrowed' %}
+                                <span class="text-negative">owe {{ exp.share }}</span>
+                            {% else %}
+                                <span class="meta-text">settled</span>
+                            {% endif %}
+                        </span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div id="expenses-empty-filter" class="empty-state hidden">
+        No expenses match your selected filters.
+    </div>
+    {% else %}
+    <div class="empty-state empty-state-card">
+        <p class="empty-state-title">No expenses yet</p>
+        <p class="empty-state-desc">Select a group above or visit My Groups to record your first shared expense.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
