@@ -18,7 +18,7 @@ SplitWise AI is a full-stack, dark-themed expense-sharing web application built 
 
 ## Technology Stack
 
-- **Backend:** Python 3, Flask 3.1.3, Werkzeug 3.1.9, Jinja2 3.1.6
+- **Backend:** Python 3, Flask 3.1.3, Werkzeug 3.1.9, Jinja2 3.1.6, Gunicorn 23.0.0 (Linux/Render WSGI server)
 - **Database:** SQLite (`sqlite3` standard library)
 - **Frontend:** HTML5, CSS3 (Dark Charcoal + Emerald theme), Vanilla JavaScript, Chart.js v4.4.7 (vendored in `static/js/`)
 - **AI Integration:** Server-side HTTPS calls to Google Gemini (`generativelanguage.googleapis.com`) or OpenAI via Python `urllib.request`
@@ -30,8 +30,8 @@ SplitWise AI is a full-stack, dark-themed expense-sharing web application built 
 ### 1. Clone the Repository
 
 ```bash
-git clone <your-repository-url>
-cd "Splitwise AI"
+git clone https://github.com/nauman-atcode26/SplitWise-AI.git
+cd SplitWise-AI
 ```
 
 ### 2. Create and Activate a Virtual Environment
@@ -140,10 +140,23 @@ SplitWise AI is configured for production deployment on **Render** using **Gunic
   - `GEMINI_API_KEY` — Your Google AI Studio API key
   - `SESSION_COOKIE_SECURE` — `1` (Render serves HTTPS behind its reverse proxy, handled via `ProxyFix`)
   - `FLASK_DEBUG` — `0`
+  - `DATABASE_PATH` / `INSTANCE_DIR` — Optional SQLite storage override (set `DATABASE_PATH=/var/data/splitwise.db` when attaching a Render Persistent Disk)
+  - `PORT` — Injected automatically by Render (`app.py` also honors `PORT` if run directly)
 - **Database Persistence Note:**
   - Render's default container filesystem is ephemeral and resets on deploys/restarts.
   - To preserve SQLite accounts, groups, expenses, and settlements across redeploys, attach a **Render Persistent Disk** (for example, mounted at `/var/data`) and set `DATABASE_PATH=/var/data/splitwise.db` in Render's Environment settings.
   - Render Free Web Services do not support Persistent Disks; SQLite data on a free instance resets whenever the instance spins down or redeploys.
+
+---
+
+## Documentation
+
+Detailed technical documentation is available in [`docs/`](docs/):
+
+- **[API & Route Reference](docs/API.md)** — All 26 Flask routes, JSON API endpoints, request parameters, response payloads, authentication, and CSRF rules.
+- **[SQLite Database Schema](docs/DATABASE_SCHEMA.md)** — All 6 SQLite tables, foreign-key relationships, minor-unit INR precision rules, WAL concurrency settings, and non-destructive migrations.
+- **[Gemini AI Integration](docs/GEMINI_AI_INTEGRATION.md)** — Backend-only credential handling, model resolution, read-only SQLite ledger context (`VERIFIED_LEDGER_JSON`), session history, and error redaction.
+- **[Third-Party Notices](THIRD_PARTY_NOTICES.md)** — Bundled Chart.js v4.4.7 MIT license attribution.
 
 ---
 
@@ -160,7 +173,12 @@ Splitwise AI/
 ├── requirements.txt           # Python package dependencies
 ├── .env.example               # Environment variable template (placeholders only)
 ├── .gitignore                 # Excludes .env, instance/*.db, .venv/, __pycache__/, and logs
+├── README.md                  # Project overview, setup, and Render deployment guide
 ├── THIRD_PARTY_NOTICES.md     # Third-party license notices (Chart.js MIT attribution)
+├── docs/
+│   ├── API.md                 # Flask routes and JSON API specification
+│   ├── DATABASE_SCHEMA.md     # SQLite tables, ER diagram, constraints, and migrations
+│   └── GEMINI_AI_INTEGRATION.md # Gemini/OpenAI provider architecture and security details
 ├── static/
 │   ├── css/
 │   │   └── style.css          # Dark + emerald responsive SaaS styling
