@@ -1,6 +1,7 @@
 """Main Flask application entry point for SplitWise AI."""
 
 import hmac
+import os
 import re
 import secrets
 import sqlite3
@@ -20,6 +21,7 @@ from flask import (
     session,
     url_for,
 )
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ai_service import (
@@ -800,6 +802,13 @@ def create_app():
     """Create and configure the Flask application instance."""
     app = Flask(__name__)
     app.config.from_object(Config)
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app,
+        x_for=1,
+        x_proto=1,
+        x_host=1,
+        x_prefix=1,
+    )
 
     # Create SQLite tables if they do not exist yet
     init_db()
@@ -2118,4 +2127,7 @@ def create_app():
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=Config.DEBUG)
+    raw_port = os.environ.get("PORT", "").strip()
+    port = int(raw_port) if raw_port else 5000
+    host = "0.0.0.0" if raw_port else "127.0.0.1"
+    app.run(host=host, port=port, debug=Config.DEBUG)

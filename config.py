@@ -46,6 +46,29 @@ def _resolve_secret_key():
     return candidate
 
 
+def _resolve_storage_paths():
+    """Return (instance_dir, database_path), honoring optional env overrides."""
+    default_instance = os.path.join(BASE_DIR, "instance")
+    env_db_path = os.environ.get("DATABASE_PATH", "").strip()
+    env_instance_dir = os.environ.get("INSTANCE_DIR", "").strip()
+
+    if env_db_path:
+        db_path = os.path.abspath(env_db_path)
+        inst_dir = (
+            os.path.abspath(env_instance_dir)
+            if env_instance_dir
+            else os.path.dirname(db_path)
+        )
+        return inst_dir, db_path
+
+    inst_dir = (
+        os.path.abspath(env_instance_dir)
+        if env_instance_dir
+        else default_instance
+    )
+    return inst_dir, os.path.join(inst_dir, "splitwise.db")
+
+
 class Config:
     """Default configuration for development and production."""
 
@@ -62,9 +85,8 @@ class Config:
     )
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)
 
-    # Location of the SQLite database file inside the 'instance' folder
-    INSTANCE_DIR = os.path.join(BASE_DIR, "instance")
-    DATABASE_PATH = os.path.join(INSTANCE_DIR, "splitwise.db")
+    # Location of the SQLite database file (override via INSTANCE_DIR / DATABASE_PATH in production)
+    INSTANCE_DIR, DATABASE_PATH = _resolve_storage_paths()
 
     # Auto-reload templates cleanly while keeping interactive debugger off unless explicitly enabled
     TEMPLATES_AUTO_RELOAD = True

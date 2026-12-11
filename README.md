@@ -124,6 +124,29 @@ Register an account to create groups, split expenses in INR (`₹`), record sett
 
 ---
 
+## Deploying to Render
+
+SplitWise AI is configured for production deployment on **Render** using **Gunicorn**:
+
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:**
+  ```bash
+  gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60
+  ```
+- **Health Check Path:** `/api/health`
+- **Recommended Environment Variables on Render:**
+  - `SECRET_KEY` — Strong random secret string (required so sessions remain valid across restarts)
+  - `AI_PROVIDER` — `gemini` (or `openai`)
+  - `GEMINI_API_KEY` — Your Google AI Studio API key
+  - `SESSION_COOKIE_SECURE` — `1` (Render serves HTTPS behind its reverse proxy, handled via `ProxyFix`)
+  - `FLASK_DEBUG` — `0`
+- **Database Persistence Note:**
+  - Render's default container filesystem is ephemeral and resets on deploys/restarts.
+  - To preserve SQLite accounts, groups, expenses, and settlements across redeploys, attach a **Render Persistent Disk** (for example, mounted at `/var/data`) and set `DATABASE_PATH=/var/data/splitwise.db` in Render's Environment settings.
+  - Render Free Web Services do not support Persistent Disks; SQLite data on a free instance resets whenever the instance spins down or redeploys.
+
+---
+
 ## Project Structure
 
 ```text

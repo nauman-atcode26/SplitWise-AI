@@ -7,13 +7,18 @@ from config import Config
 
 def get_db_connection():
     """Open and return a connection to the SQLite database."""
-    os.makedirs(Config.INSTANCE_DIR, exist_ok=True)
+    db_dir = os.path.dirname(os.path.abspath(Config.DATABASE_PATH))
+    if db_dir:
+        os.makedirs(db_dir, exist_ok=True)
+    if Config.INSTANCE_DIR:
+        os.makedirs(Config.INSTANCE_DIR, exist_ok=True)
 
-    conn = sqlite3.connect(Config.DATABASE_PATH)
+    conn = sqlite3.connect(Config.DATABASE_PATH, timeout=15.0)
     # Return rows that behave like dictionaries (access columns by name)
     conn.row_factory = sqlite3.Row
-    # Enforce foreign key constraints in SQLite on every connection
+    # Enforce foreign keys and allow brief busy wait under concurrent requests
     conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA busy_timeout = 5000;")
     return conn
 
 
@@ -21,6 +26,7 @@ def init_db():
     """Create database tables if they do not already exist."""
     conn = get_db_connection()
     try:
+        conn.execute("PRAGMA journal_mode = WAL;")
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS users (
