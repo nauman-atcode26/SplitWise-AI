@@ -19,7 +19,7 @@ SplitWise AI is a full-stack, dark-themed expense-sharing web application built 
 ## Technology Stack
 
 - **Backend:** Python 3, Flask 3.1.3, Werkzeug 3.1.9, Jinja2 3.1.6, Gunicorn 23.0.0 (Linux/Render WSGI server)
-- **Database:** SQLite (`sqlite3` standard library)
+- **Database:** PostgreSQL (`psycopg 3`, configured via `DATABASE_URL` in production) with local SQLite fallback (`sqlite3`)
 - **Frontend:** HTML5, CSS3 (Dark Charcoal + Emerald theme), Vanilla JavaScript, Chart.js v4.4.7 (vendored in `static/js/`)
 - **AI Integration:** Server-side HTTPS calls to Google Gemini (`generativelanguage.googleapis.com`) or OpenAI via Python `urllib.request`
 
@@ -135,17 +135,17 @@ SplitWise AI is configured for production deployment on **Render** using **Gunic
   ```
 - **Health Check Path:** `/api/health`
 - **Recommended Environment Variables on Render:**
+  - `DATABASE_URL` — Render PostgreSQL Internal Database URL (persists user accounts, groups, expenses, and settlements permanently across restarts and redeploys)
   - `SECRET_KEY` — Strong random secret string (required so sessions remain valid across restarts)
   - `AI_PROVIDER` — `gemini` (or `openai`)
   - `GEMINI_API_KEY` — Your Google AI Studio API key
   - `SESSION_COOKIE_SECURE` — `1` (Render serves HTTPS behind its reverse proxy, handled via `ProxyFix`)
   - `FLASK_DEBUG` — `0`
-  - `DATABASE_PATH` / `INSTANCE_DIR` — Optional SQLite storage override (set `DATABASE_PATH=/var/data/splitwise.db` when attaching a Render Persistent Disk)
+  - `DATABASE_PATH` / `INSTANCE_DIR` — Optional local SQLite overrides when `DATABASE_URL` is unset
   - `PORT` — Injected automatically by Render (`app.py` also honors `PORT` if run directly)
 - **Database Persistence Note:**
-  - Render's default container filesystem is ephemeral and resets on deploys/restarts.
-  - To preserve SQLite accounts, groups, expenses, and settlements across redeploys, attach a **Render Persistent Disk** (for example, mounted at `/var/data`) and set `DATABASE_PATH=/var/data/splitwise.db` in Render's Environment settings.
-  - Render Free Web Services do not support Persistent Disks; SQLite data on a free instance resets whenever the instance spins down or redeploys.
+  - Setting `DATABASE_URL` switches SplitWise AI automatically to **PostgreSQL** (`psycopg 3`), preserving all accounts, groups, expenses, and settlements across deployments and container restarts.
+  - When `DATABASE_URL` is unset, SplitWise AI defaults to local SQLite (`instance/splitwise.db`). Render Free Web Services without `DATABASE_URL` use an ephemeral filesystem that resets on spin-down or redeploy.
 
 ---
 
@@ -154,7 +154,7 @@ SplitWise AI is configured for production deployment on **Render** using **Gunic
 Detailed technical documentation is available in [`docs/`](docs/):
 
 - **[API & Route Reference](docs/API.md)** — All 26 Flask routes, JSON API endpoints, request parameters, response payloads, authentication, and CSRF rules.
-- **[SQLite Database Schema](docs/DATABASE_SCHEMA.md)** — All 6 SQLite tables, foreign-key relationships, minor-unit INR precision rules, WAL concurrency settings, and non-destructive migrations.
+- **[Database Schema (SQLite & PostgreSQL)](docs/DATABASE_SCHEMA.md)** — Dual-backend schema (`DATABASE_URL` PostgreSQL + local SQLite), foreign-key relationships, minor-unit INR precision rules, and idempotent migrations.
 - **[Gemini AI Integration](docs/GEMINI_AI_INTEGRATION.md)** — Backend-only credential handling, model resolution, read-only SQLite ledger context (`VERIFIED_LEDGER_JSON`), session history, and error redaction.
 - **[Third-Party Notices](THIRD_PARTY_NOTICES.md)** — Bundled Chart.js v4.4.7 MIT license attribution.
 

@@ -46,6 +46,14 @@ def _resolve_secret_key():
     return candidate
 
 
+def _resolve_database_url():
+    """Return normalized PostgreSQL DATABASE_URL when set, otherwise empty string."""
+    raw = os.environ.get("DATABASE_URL", "").strip()
+    if raw.startswith("postgres://"):
+        return "postgresql://" + raw[len("postgres://") :]
+    return raw
+
+
 def _resolve_storage_paths():
     """Return (instance_dir, database_path), honoring optional env overrides."""
     default_instance = os.path.join(BASE_DIR, "instance")
@@ -84,6 +92,9 @@ class Config:
         "yes",
     )
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)
+
+    # Optional PostgreSQL connection URL (e.g. Render Managed PostgreSQL)
+    DATABASE_URL = _resolve_database_url()
 
     # Location of the SQLite database file (override via INSTANCE_DIR / DATABASE_PATH in production)
     INSTANCE_DIR, DATABASE_PATH = _resolve_storage_paths()

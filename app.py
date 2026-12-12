@@ -4,7 +4,6 @@ import hmac
 import os
 import re
 import secrets
-import sqlite3
 import uuid
 from datetime import date, datetime
 from functools import wraps
@@ -32,7 +31,13 @@ from ai_service import (
 )
 from analytics_service import build_analytics_dashboard_data, resolve_date_range
 from config import Config
-from database import get_db_connection, init_db
+from database import (
+    DB_INTEGRITY_ERRORS,
+    begin_group_write_lock,
+    get_db_connection,
+    init_db,
+    insert_and_get_id,
+)
 from finance import (
     CURRENCY_CODE,
     CURRENCY_SYMBOL,
@@ -89,7 +94,7 @@ def get_safe_referrer(fallback_url):
 
 
 def get_db():
-    """Return a per-request SQLite database connection."""
+    """Return a per-request database connection (SQLite or PostgreSQL)."""
     if "db" not in g:
         g.db = get_db_connection()
     return g.db
@@ -810,14 +815,19 @@ def create_app():
         x_prefix=1,
     )
 
-    # Create SQLite tables if they do not exist yet
+    # Create database tables & run idempotent migrations if needed
     init_db()
 
     @app.teardown_appcontext
     def close_db(exception=None):
-        """Close the SQLite connection at the end of each request."""
+        """Roll back on unhandled errors and close the database connection."""
         db = g.pop("db", None)
         if db is not None:
+            if exception is not None:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
             db.close()
 
     @app.before_request
@@ -961,7 +971,8 @@ def create_app():
                 else:
                     password_hash = generate_password_hash(password)
                     try:
-                        cursor = db.execute(
+                        new_user_id = insert_and_get_id(
+                            db,
                             """
                             INSERT INTO users (name, email, password_hash, last_login_at, session_version)
                             VALUES (?, ?, ?, CURRENT_TIMESTAMP, 1)
@@ -969,12 +980,12 @@ def create_app():
                             (name, email, password_hash),
                         )
                         db.commit()
-                    except sqlite3.IntegrityError:
+                    except DB_INTEGRITY_ERRORS:
                         db.rollback()
                         error = "An account with that email already exists."
                     else:
                         session.clear()
-                        session["user_id"] = cursor.lastrowid
+                        session["user_id"] = new_user_id
                         session["session_version"] = 1
                         flash(f"Welcome to SplitWise AI, {name}! Your account is ready.", "success")
                         return redirect(next_url or url_for("dashboard"))
@@ -1123,11 +1134,11 @@ def create_app():
                 error = "Description must be 250 characters or fewer."
 
             if error is None:
-                cursor = db.execute(
+                group_id = insert_and_get_id(
+                    db,
                     "INSERT INTO groups (name, description, created_by) VALUES (?, ?, ?)",
                     (name, description, g.user["id"]),
                 )
-                group_id = cursor.lastrowid
 
                 # Automatically add the creator as the group's admin member
                 db.execute(
@@ -1243,7 +1254,7 @@ def create_app():
             return redirect(url_for("group_detail", group_id=group_id))
 
         target_user = db.execute(
-            "SELECT id, name, email FROM users WHERE email = ?",
+            "SELECT id, name, email FROM users WHERE LOWER(email) = ?",
             (email,),
         ).fetchone()
 
@@ -1381,33 +1392,37 @@ def create_app():
                 status_code=400,
             )
 
-        cursor = db.execute(
-            """
-            INSERT INTO expenses (
-                group_id, paid_by, created_by, title, amount_cents, expense_date, category, split_type
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                group_id,
-                paid_by_id,
-                g.user["id"],
-                title,
-                amount_cents,
-                raw_date,
-                category,
-                split_type,
-            ),
-        )
-        expense_id = cursor.lastrowid
-
-        for uid, share_cents in splits.items():
-            db.execute(
-                "INSERT INTO expense_splits (expense_id, user_id, share_cents) VALUES (?, ?, ?)",
-                (expense_id, uid, share_cents),
+        try:
+            expense_id = insert_and_get_id(
+                db,
+                """
+                INSERT INTO expenses (
+                    group_id, paid_by, created_by, title, amount_cents, expense_date, category, split_type
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    group_id,
+                    paid_by_id,
+                    g.user["id"],
+                    title,
+                    amount_cents,
+                    raw_date,
+                    category,
+                    split_type,
+                ),
             )
 
-        db.commit()
+            for uid, share_cents in splits.items():
+                db.execute(
+                    "INSERT INTO expense_splits (expense_id, user_id, share_cents) VALUES (?, ?, ?)",
+                    (expense_id, uid, share_cents),
+                )
+
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
         flash(f"Expense '{title}' ({format_cents(amount_cents)}) added to {group['name']}.", "success")
         return redirect(url_for("group_detail", group_id=group_id))
 
@@ -1543,7 +1558,7 @@ def create_app():
 
         # Atomic check & insert to prevent race-condition overpayments
         try:
-            db.execute("BEGIN IMMEDIATE")
+            begin_group_write_lock(db, group_id)
             balances, _ = get_group_financials(
                 db, group_id, members, g.user["id"], group["user_role"]
             )
@@ -1597,6 +1612,10 @@ def create_app():
                 ),
             )
             db.commit()
+        except DB_INTEGRITY_ERRORS:
+            db.rollback()
+            flash("This settlement was already recorded.", "info")
+            return redirect(url_for("group_detail", group_id=group_id))
         except Exception:
             db.rollback()
             raise
@@ -1639,7 +1658,7 @@ def create_app():
 
         members = get_group_members_list(db, group_id, g.user["id"])
         try:
-            db.execute("BEGIN IMMEDIATE")
+            begin_group_write_lock(db, group_id)
             current_row = db.execute(
                 "SELECT * FROM settlements WHERE id = ? AND group_id = ?",
                 (settlement_id, group_id),
@@ -1669,6 +1688,10 @@ def create_app():
                 (settlement_id,),
             )
             db.commit()
+        except DB_INTEGRITY_ERRORS:
+            db.rollback()
+            flash("This settlement was already recorded.", "info")
+            return redirect(url_for("group_detail", group_id=group_id))
         except Exception:
             db.rollback()
             raise
@@ -2040,7 +2063,7 @@ def create_app():
                 (name, email, phone, bio, g.user["id"]),
             )
             db.commit()
-        except sqlite3.IntegrityError:
+        except DB_INTEGRITY_ERRORS:
             db.rollback()
             flash("That email address is already registered to another account.", "error")
             return redirect(url_for("settings_page"))

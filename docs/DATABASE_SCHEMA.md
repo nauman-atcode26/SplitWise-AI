@@ -1,21 +1,18 @@
-# SplitWise AI — SQLite Database Schema
+# SplitWise AI — Database Schema (SQLite & PostgreSQL)
 
-This document describes the SQLite schema, connection settings, monetary precision rules, and automatic migrations defined in [database.py](../database.py), [config.py](../config.py), and [finance.py](../finance.py).
+This document describes the dual-backend database schema (PostgreSQL when `DATABASE_URL` is configured, SQLite locally), connection settings, monetary precision rules, and idempotent migrations defined in [database.py](../database.py), [config.py](../config.py), and [finance.py](../finance.py).
 
 ---
 
-## 1. Storage Location & Connection Settings
+## 1. Backend Selection, Storage & Connection Settings
 
-- **Default Local Path:** `instance/splitwise.db` (resolved via `_resolve_storage_paths()` in [config.py](../config.py))
-- **Environment Overrides:**
-  - `DATABASE_PATH` — Full path to the SQLite file (e.g. `/var/data/splitwise.db` on Render Persistent Disk). When `INSTANCE_DIR` is omitted, `INSTANCE_DIR` automatically resolves to the parent directory of `DATABASE_PATH`.
-  - `INSTANCE_DIR` — Overrides the directory containing `splitwise.db` when `DATABASE_PATH` is unset.
-- **Connection & Concurrency Settings (`get_db_connection()` / `init_db()`):**
-  - `sqlite3.connect(Config.DATABASE_PATH, timeout=15.0)`
-  - `conn.row_factory = sqlite3.Row`
-  - `PRAGMA foreign_keys = ON;` (applied on every connection)
-  - `PRAGMA busy_timeout = 5000;` (applied on every connection)
-  - `PRAGMA journal_mode = WAL;` (enabled on startup in `init_db()`)
+- **PostgreSQL (`DATABASE_URL` configured):**
+  - Connects using **psycopg 3** (`psycopg[binary]`, `row_factory=dict_row`, `connect_timeout=10`), normalizing legacy `postgres://` URLs to `postgresql://`.
+  - Uses `SERIAL PRIMARY KEY` auto-increment IDs (`RETURNING id` via `insert_and_get_id()`), `BIGINT` for `amount_cents`/`share_cents`, `SELECT ... FOR UPDATE` row locking (`begin_group_write_lock()`), and row value normalization (`datetime` -> `YYYY-MM-DD HH:MM:SS`, integral `Decimal` -> `int`).
+- **SQLite Fallback (`DATABASE_URL` unset):**
+  - **Default Local Path:** `instance/splitwise.db` (resolved via `_resolve_storage_paths()` in [config.py](../config.py)).
+  - **Environment Overrides:** `DATABASE_PATH` (parent dir derived automatically when `INSTANCE_DIR` is omitted) or `INSTANCE_DIR`.
+  - **Connection Settings:** `sqlite3.connect(Config.DATABASE_PATH, timeout=15.0)`, `conn.row_factory = sqlite3.Row`, `PRAGMA foreign_keys = ON;`, `PRAGMA busy_timeout = 5000;`, and `PRAGMA journal_mode = WAL;` in `init_db()`.
 
 ---
 
@@ -157,7 +154,6 @@ Stores pending and completed member-to-member repayments within a group.
 
 ## 5. Non-Destructive Schema Migrations
 
-On every startup, `init_db()` calls `ensure_user_columns(conn)`:
-- Reads existing columns via `PRAGMA table_info(users)`.
-- Runs `ALTER TABLE users ADD COLUMN ...` only for missing Milestone 7 columns (`phone`, `bio`, `last_login_at`, `updated_at`, `session_version`).
-- Creates `idx_users_email_lower` safely (ignoring `sqlite3.IntegrityError` if legacy rows prevent it). Existing user accounts, groups, expenses, splits, and settlements remain untouched.
+On every startup, `init_db()` runs idempotent migrations tailored to the active backend:
+- **PostgreSQL (`_init_postgres_schema()`):** Executes `CREATE TABLE IF NOT EXISTS` statements, `ALTER TABLE users ADD COLUMN IF NOT EXISTS ...` for Milestone 7 profile/session columns (`phone`, `bio`, `last_login_at`, `updated_at`, `session_version`), and `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower` with clean `rollback()` protection on integrity errors.
+- **SQLite (`_init_sqlite_schema()` / `ensure_user_columns()`):** Checks `PRAGMA table_info(users)` and runs `ALTER TABLE users ADD COLUMN ...` only for missing columns, preserving all existing local accounts, groups, expenses, splits, and settlements.
